@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { State } from './transport.ts'
 
 export const groups = {
@@ -18,17 +19,28 @@ export const scale = [
 export type Field = {
   initial: State[string]; help:string; unit?:string; min?:number; max?:number; step?:number
   options?:string[]; write?:string
+  /** Display names, in the order of the options or list items. */
+  labels?:string[]
 }
+/** What a custom layout receives. `set` sends the declared action of one writable field. */
+export type CardContext = { spec:Spec; size:Size; state:State; set:(field:string,value:State[string])=>void }
+export type CardParts = { glance:ReactNode; main:ReactNode; top?:ReactNode; extra?:ReactNode }
 export type Spec = {
   id:string; title:string; category:Category; label:string; icon:string; accent:string
   description:string; anatomy:string[]; fields:Record<string,Field>
+  /** Reuse a built-in layout under your own id, for example `storage`. */
+  layout?:string
+  /** Draw the card yourself. The frame, sizes, PIN protection and connection stay shared. */
+  render?:(context:CardContext)=>CardParts
 }
+/** The built-in layout a card uses. */
+export const layoutOf=(c:Spec)=>c.layout??c.id
 const violet='#ad97ff', gold='#ffbf62', green='#50ddac', blue='#6eabff', coral='#ff897c', cyan='#5ed7e6', pink='#ef91d4'
 const field=(initial:State[string],help:string,unit?:string):Field=>({initial,help,unit})
 const num=(initial:number,help:string,unit:string,min:number,max:number,step=1,write?:string):Field=>({initial,help,unit,min,max,step,write})
 const pct=(initial:number,help:string,write?:string)=>num(initial,help,'%',0,100,1,write)
 const toggle=(initial:boolean,help:string,write='setPower'):Field=>({initial,help,write})
-const pick=(initial:string,help:string,values:string,write?:string):Field=>({initial,help,options:values.split('|'),write})
+const pick=(initial:string,help:string,values:string,write?:string,labels?:string[]):Field=>({initial,help,options:values.split('|'),write,...(labels&&{labels})})
 const samples=(initial:number[],help:string,unit:string):Field=>field(initial,help+' · oldest first, evenly spaced',unit)
 function card(id:string,title:string,category:Category,label:string,icon:string,accent:string,description:string,anatomy:string,fields:Spec['fields']):Spec {
   return {id,title,category,label,icon,accent,description,anatomy:anatomy.split('|'),fields}
@@ -62,7 +74,7 @@ card('storage','Storage capacity','storage','NAS storage','drive',violet,
 card('player','Media player','media','Now playing','music',pink,
  'Control the selected speaker, seek within a track and step through a sample queue. Playback advances a simulated clock with no audio output.',
  'Track|Transport|Artwork and seek|Volume and zone',{
- track:pick('Afterglow','Selected item in the demo queue','Afterglow|Tidal Glass','selectTrack'),playing:toggle(true,'Transport running','setPlaying'),
+ track:pick('Afterglow','Selected item in the demo queue','Afterglow|Tidal Glass','selectTrack',['Lena North','Coastline']),playing:toggle(true,'Transport running','setPlaying'),
  elapsed:num(83,'Playhead','s',0,228,1,'seek'),volume:pct(54,'Output level','setVolume'),zone:field('Living room','Speaker group')}),
 card('traffic','Network traffic','network','Network traffic','network',cyan,
  'Compare receive and transmit rates on a shared time axis. Both series use the same vertical scale.',
@@ -132,7 +144,7 @@ card('backup','Backup job','storage','Nightly backup','history',blue,
 card('volumes','Volume meters','storage','Storage volumes','database',violet,
  'Compare utilization across three logical volumes on the same percent scale.',
  'Highest usage|Bar comparison|Labeled volumes|Pool and redundancy',{
- usage:field([78,46,29],'Used space in Media, Archive and Shared','%'),pool:field('Pool A','Storage pool'),parity:field('Mirrored','Redundancy mode')}),
+ usage:{...field([78,46,29],'Used space in Media, Archive and Shared','%'),labels:['Media','Archive','Shared']},pool:field('Pool A','Storage pool'),parity:field('Mirrored','Redundancy mode')}),
 card('router','Router status','network','Gateway','router',blue,
  'Review uplink health, connected devices, network address and router uptime.',
  'Link state|Client count|Address and uptime|Provider and firmware',{
@@ -205,7 +217,7 @@ card('thermal','Temperature history','diagnostics','Server rack','thermostat',co
 card('health','Service status','diagnostics','Service health','activity',green,
  'Scan independent service checks. The summary counts passing checks and flags a degraded service.',
  'Passing count|Health summary|Service checks|Host and poll period',{
- api:field(true,'Hub API available'),index:field(true,'Indexer available'),sync:field(false,'Sync available'),host:field('hub.local','Gateway host'),period:num(30,'Check interval','s',1,3600)}),
+ api:{...field(true,'Hub API available'),labels:['Hub API']},index:{...field(true,'Indexer available'),labels:['Indexer']},sync:{...field(false,'Sync available'),labels:['Sync']},host:field('hub.local','Gateway host'),period:num(30,'Check interval','s',1,3600)}),
 card('logs','Event list','diagnostics','System events','terminal',violet,
  'Inspect recent messages from a hub. The most recent item is listed first. The event log in the main navigation separately traces simulator commands.',
  'Last event|Recent messages|Event feed|Source and retention',{
@@ -221,35 +233,45 @@ export function rule(f:Field){
  if(Array.isArray(f.initial))return f.initial.length+' samples'+(f.unit?' · '+f.unit:'')
  return typeof f.initial==='boolean'?'true / false':'1–128 characters'
 }
+/** Cards without actions, and cameras, hide their readings while protected. */
+export const protectsView=(c:Spec)=>layoutOf(c)==='camera'||!commands(c).length
 export function validate(c:Spec,s:State){
+ const kind=layoutOf(c)
  const bad=(k:string):never=>{throw Error('Invalid '+k+' for '+c.title)}
  if(!s||typeof s!=='object'||Object.keys(s).some(k=>!Object.hasOwn(c.fields,k)))bad('fields')
  for(const [key,f] of Object.entries(c.fields)){
   const v=s[key]
   if(typeof v!==typeof f.initial)bad(key)
   if(typeof v==='string'&&(!v.trim()||v.length>128||(f.options&&!f.options.includes(v))))bad(key)
-  if(typeof v==='number'&&(!Number.isFinite(v)||v<f.min!||v>f.max!||Math.abs((v-f.min!)/f.step!-Math.round((v-f.min!)/f.step!))>1e-6))bad(key)
-  if(Array.isArray(f.initial)&&(!Array.isArray(v)||v.length!==f.initial.length||!v.every(n=>Number.isFinite(n)&&(c.id==='thermal'||n>=0)&&(f.unit!=='%'||n<=100))))bad(key)
+  if(typeof v==='number'&&(!Number.isFinite(v)||v<(f.min??-Infinity)||v>(f.max??Infinity)||
+   // Only a value someone sets has to land on a step. Sensors report what they measure.
+   (!!f.write&&!!f.step&&Math.abs((v-(f.min??0))/f.step-Math.round((v-(f.min??0))/f.step))>1e-6)))bad(key)
+  if(Array.isArray(f.initial)&&(!Array.isArray(v)||!v.length||v.length>1000||!v.every(n=>Number.isFinite(n)&&(kind==='thermal'||n>=0)&&(f.unit!=='%'||n<=100))))bad(key)
  }
- if(c.id==='player'&&s.playing&&s.elapsed===228)bad('playhead at end')
- if(c.id==='storage'&&Number(s.media)+Number(s.backups)+Number(s.other)>Number(s.capacity)+1e-7)bad('allocation')
- if(c.id==='memory'&&s.used>s.total)bad('used memory')
- if(c.id==='humidity'&&s.low>=s.high)bad('target range')
- if(c.id==='light'&&!/^#[0-9a-f]{6}$/i.test(String(s.color)))bad('color')
- if(c.id==='camera'&&s.frame!=='demo:porch'&&!/^\/[a-z0-9_/-]+\.(png|jpg|webp)$/i.test(String(s.frame)))bad('local frame path')
- if(c.id==='camera'&&String(s.frame).startsWith('//'))bad('local frame path')
- if(['backup','download'].includes(c.id)&&s.progress===100&&s.running)bad('finished job')
+ if(kind==='traffic'&&(s.down as number[]).length!==(s.up as number[]).length)bad('sample count')
+ if(kind==='raid'&&(s.health as number[]).length!==(s.temps as number[]).length)bad('drive count')
+ if(kind==='player'&&s.playing&&s.elapsed===c.fields.elapsed.max)bad('playhead at end')
+ if(kind==='storage'&&Number(s.media)+Number(s.backups)+Number(s.other)>Number(s.capacity)+1e-7)bad('allocation')
+ if(kind==='memory'&&s.used>s.total)bad('used memory')
+ if(kind==='humidity'&&s.low>=s.high)bad('target range')
+ if(kind==='light'&&!/^#[0-9a-f]{6}$/i.test(String(s.color)))bad('color')
+ if(kind==='camera'&&s.frame!=='demo:porch'&&!/^\/[a-z0-9_/-]+\.(png|jpg|webp)$/i.test(String(s.frame)))bad('local frame path')
+ if(kind==='camera'&&String(s.frame).startsWith('//'))bad('local frame path')
+ if(['backup','download'].includes(kind)&&s.progress===100&&s.running)bad('finished job')
  return s
 }
-export function reduce(id:string,state:State,action:string,args:State){
- const c=lookup[id]
+/** Pass the card itself for your own cards. A string looks up a built-in one. */
+export function reduce(card:string|Spec,state:State,action:string,args:State){
+ const c=typeof card==='string'?lookup[card]:card
+ if(!c)throw Error('Unknown card')
+ const id=layoutOf(c),end=c.fields.elapsed?.max
  const key=commands(c).find(([,f])=>f.write===action)?.[0]
  if(!key||Object.keys(args).length!==1||!Object.hasOwn(args,key))throw Error('Unsupported action or arguments')
  const next={...state,...args}
  if(id==='request'&&(state.decision!=='Pending'||args.decision==='Pending'))throw Error('Choose Approve or Deny on a pending request')
  if(id==='player'&&key==='track')next.elapsed=0
- if(id==='player'&&key==='playing'&&next.playing&&next.elapsed===228)next.elapsed=0
- if(id==='player'&&next.elapsed===228)next.playing=false
+ if(id==='player'&&key==='playing'&&next.playing&&next.elapsed===end)next.elapsed=0
+ if(id==='player'&&next.elapsed===end)next.playing=false
  if(['download','backup'].includes(id)&&next.running&&state.progress===100)next.progress=0
  if(id==='light'&&key!=='on')next.on=true
  if(id==='volume'&&key==='volume')next.muted=false

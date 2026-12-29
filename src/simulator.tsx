@@ -5,6 +5,7 @@ import {useRef,useEffect,useState,useSyncExternalStore} from 'react'
 import {seed,lookup,reduce,validate,type Spec} from './catalog'
 import {MemoryTransport,type State,type Command,type Snapshot} from './transport'
 import {HubCard, type CardProps} from './Card'
+import {demoArt} from './demo-art'
 const bus=new MemoryTransport(seed,reduce)
 export type Log={id:string;when:string;kind:string;verifiedBy?:string;command?:Command;response:Snapshot}
 let events:Log[]=[]
@@ -91,7 +92,7 @@ export function DemoCard({spec,...props}:Omit<CardProps,'send'|'state'>){
    }else void commit()
  }
  return <div className={'demo-surface'+feedback}>
-   <HubCard {...props} spec={spec} state={draft??state} pinGuarded={secure} send={send}/>
+   <HubCard artwork={demoArt} {...props} spec={spec} state={draft??state} pinGuarded={secure} send={send}/>
  </div>
 }
 let transferred=0

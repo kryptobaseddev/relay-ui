@@ -3,6 +3,7 @@ dist/
 .sites-runtime/
 .DS_Store
 *.log
+*.tgz
 
 # Local guide rendering
 guide/print.html

@@ -1,7 +1,8 @@
 import {useSyncExternalStore} from 'react'
 import {enrollPin,requestPin} from './PinPad'
 import {PinVault,type PinUser} from './PinVault'
-import {commands,lookup,type Spec} from './catalog'
+import {lookup,protectsView,type Spec} from './catalog'
+export {protectsView}
 import type {State} from './transport'
 
 /** Demo only. No browser-side decision from this file is sent to a gateway. */
@@ -18,6 +19,7 @@ export function setup(existing?:PinUser){
     title:existing?'Change PIN':first?'Set up owner':'Add member',
     subject:existing?'Choose a new PIN length.':first?'The owner manages people and card access.':'Members can use protected cards.',
     name:existing?.name, length:existing?.length,
+    note:'Use a sample PIN. Profiles and codes clear when you reload this demo.',
     async create(name,pin,repeat){
       if(existing){
         await vault.changePin(existing.id,pin,repeat)
@@ -78,9 +80,6 @@ export async function reveal(c:Spec){
   lockViews(c.id)
   views.set(c.id,{id:user.id,until:Date.now()+60000,timer:window.setTimeout(()=>lockViews(c.id),60000)})
   notify()
-}
-export function protectsView(c:Spec){
-  return c.id==='camera'||!commands(c).length
 }
 export function useAccess(c:Spec){
   const v=useVault()

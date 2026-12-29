@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { GatewayAccess } from './GatewayAccess'
 import { HubCard } from './Card'
-import { commands, reduce, validate, type Size, type Spec } from './catalog'
+import { layoutOf, protectsView, reduce, validate, type Size, type Spec } from './catalog'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
 
 export type ConnectedCardProps = {
@@ -13,6 +13,7 @@ export type ConnectedCardProps = {
   size: Size
   wire?: boolean
   inspect?: () => void
+  artwork?: Record<string, string>
 }
 
 type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access'>
@@ -43,7 +44,7 @@ function connect(source: Source, render: (view: View) => void) {
   let preview: State | undefined
   let saving = false
   let pending: AbortController | undefined
-  const gated = secure && (spec.id === 'camera' || commands(spec).length === 0)
+  const gated = secure && protectsView(spec)
   const doc = typeof document === 'undefined' ? undefined : document
   let opening: AbortController | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
@@ -126,7 +127,7 @@ function connect(source: Source, render: (view: View) => void) {
         if (snapshot !== current) return fail(new TransportError(409, 'Stale view'))
         try {
           // The catalog reducer checks the allowed action, arguments and resulting state.
-          const next = reduce(spec.id, snapshot.state, action, args)
+          const next = reduce(spec, snapshot.state, action, args)
           clearTimeout(timer)
           if (continuous.has(action)) {
             preview = next
@@ -209,7 +210,7 @@ function connect(source: Source, render: (view: View) => void) {
 }
 
 /** Bind one catalog card to a device. Keep the transport and spec stable across renders. */
-export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, secure, access }: ConnectedCardProps) {
+export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access }: ConnectedCardProps) {
   const [attempt, retry] = useState(0)
   const source = useMemo(() => ({ transport, entityId, spec, secure, access }), [transport, entityId, spec, secure, access, attempt])
   const [view, setView] = useState<View>()
@@ -230,12 +231,12 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
     </article>
   }
   // A confirmation belongs to one specific revision. Reset it if the device changes.
-  const resetOnUpdate = spec.id === 'lock' || spec.id === 'alarm' || spec.id === 'number'
+  const resetOnUpdate = ['lock', 'alarm', 'number'].includes(layoutOf(spec))
   return <div aria-busy={saving}>
     {snapshot && <div inert={saving || !!error || (secure && !access)}>
       <HubCard pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
-        send={send} wire={wire} inspect={gate ? undefined : inspect} />
+        send={send} wire={wire} artwork={artwork} inspect={gate ? undefined : inspect} />
     </div>}
     {gate && <div className="spread">
       <small>Private snapshot · 60 seconds</small>

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "release": "1.1.0",
+  "release": "1.2.0",
   "access": {
     "pinLengths": [
       4,
@@ -643,6 +643,10 @@
             "Tidal Glass"
           ],
           "write": "selectTrack",
+          "labels": [
+            "Lena North",
+            "Coastline"
+          ],
           "type": "string",
           "constraint": "Afterglow / Tidal Glass",
           "access": "read-write"
@@ -2398,6 +2402,11 @@
           ],
           "help": "Used space in Media, Archive and Shared",
           "unit": "%",
+          "labels": [
+            "Media",
+            "Archive",
+            "Shared"
+          ],
           "type": "number[]",
           "constraint": "3 samples · %",
           "access": "read",
@@ -4066,6 +4075,9 @@
         "api": {
           "initial": true,
           "help": "Hub API available",
+          "labels": [
+            "Hub API"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"
@@ -4073,6 +4085,9 @@
         "index": {
           "initial": true,
           "help": "Indexer available",
+          "labels": [
+            "Indexer"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"
@@ -4080,6 +4095,9 @@
         "sync": {
           "initial": false,
           "help": "Sync available",
+          "labels": [
+            "Sync"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"

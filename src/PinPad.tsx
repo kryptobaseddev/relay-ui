@@ -17,6 +17,8 @@ type VerifyOptions = {
 }
 type SetupOptions = {
   title:string; subject:string; name?:string; length?:PinDigits
+  /** One line of advice under the PIN length. */
+  note?:string
   create:(name:string,first:string,repeat:string)=>Promise<string>
 }
 type Options = VerifyOptions | SetupOptions
@@ -213,7 +215,7 @@ function Pad({prompt}:{prompt:Prompt}){
     {profile?<form className="pin-setup" onSubmit={e=>{e.preventDefault();begin()}}>
      <label>Profile name<input placeholder="Name" autoComplete="off" aria-label="Profile name" readOnly={!!setup?.name} value={name} maxLength={48} onChange={e=>rename(e.target.value)}/></label>
      <label>PIN length</label><div className="segment">{([4,6,8] as const).map(d=><button type="button" key={d} aria-pressed={digits===d} onClick={()=>length(d)}>{d} digits</button>)}</div>
-     <p>Use a sample PIN. Profiles and codes clear when you reload this demo.</p>
+     {setup?.note&&<p>{setup.note}</p>}
      {error&&<div role="alert" className="pin-error">{error}</div>}
      <button className="btn primary" disabled={!name.trim()}>Continue</button>
     </form>:<div className="pin-grid">

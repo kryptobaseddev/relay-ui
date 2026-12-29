@@ -1,28 +1,26 @@
 import {useState, useEffect, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Icon'
 import {Dial,Line,Bars,Pill,Meter,round,avg,end,sum} from './Visuals'
-import {quality,type Spec,type Size} from './catalog'
+import {layoutOf,quality,type Spec,type Size} from './catalog'
 import type {State} from './transport'
-import porch from '../assets/porch.jpg'
-import dusk from '../assets/dusk.svg'
-import sea from '../assets/sea.svg'
-import poster from '../assets/poster.svg'
 
 const minutes=(t:number)=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
 const palette=['#ffbd60','#ffe7b5','#fcfcf5','#89c6ff','#b299ff','#ff92ad']
 const modes:Record<string,string>={Cool:'snow',Heat:'fire',Auto:'fan',Off:'power'}
 const css=(v:Record<string,string|number>)=>v as CSSProperties
-function Numeric({value,send}:{value:number;send:(n:number)=>void}){
+function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;label:string}){
  const [draft,set]=useState(String(value))
  useEffect(()=>set(String(value)),[value])
- return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min="1" max="120" step="1" required aria-label="Minutes" value={draft} onChange={e=>set(e.target.value)}/><small>min</small><button className="btn">Apply</button></form>
+ return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button className="btn">Apply</button></form>
 }
-export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void}
-export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardProps){
+export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void;
+ /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
+ artwork?:Record<string,string>}
+export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwork}:CardProps){
  const [range,setRange]=useState(24)
  const [slot,setSlot]=useState(0)
  const [confirm,ask]=useState<State|null>(null)
- const id=c.id,small=size==='Small',compact=size==='Compact',large=size==='Large',full=!small&&!compact
+ const id=layoutOf(c),small=size==='Small',compact=size==='Compact',large=size==='Large',full=!small&&!compact
  const n=(k:string)=>Number(s[k]),str=(k:string)=>String(s[k]),arr=(k:string)=>s[k] as number[]
  const set=(k:string,v:State[string])=>send(c.fields[k].write!,{[k]:v})
  const accent=id==='light'&&s.on?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
@@ -31,23 +29,25 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
  const metric=(v:ReactNode,unit?:string)=><div className="metric"><strong>{v}</strong>{unit&&<span>{unit}</span>}</div>
  const slide=(k:string,kind='')=>{
  const f=c.fields[k],value=n(k)
- return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+f.unit} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--pct':(value-f.min!)/(f.max!-f.min!)*100+'%'})}/>
+ return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+f.unit} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--relay-pct':(value-f.min!)/(f.max!-f.min!)*100+'%'})}/>
  }
  const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><button key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
  const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
- const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,n(k)-1),'round',n(k)<=c.fields[k].min!)}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,n(k)+1),'round',n(k)>=c.fields[k].max!)}</div>
+ const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,round(n(k)-(c.fields[k].step??1))),'round',n(k)<=c.fields[k].min!)}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,round(n(k)+(c.fields[k].step??1))),'round',n(k)>=c.fields[k].max!)}</div>
  const transport=(k:string)=>(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
+ const art=(key:string,icon:string)=>artwork&&Object.hasOwn(artwork,key)?<img alt="" src={artwork[key]}/>:<span className="art"><Icon name={icon} size={24}/></span>
  const toggleState=s.on?'On':'Off'
  let main:ReactNode,glance:ReactNode,extra:ReactNode,top:ReactNode,icon=c.icon
  const list=(rows:ReactNode[])=> <div className="rows">{rows.map((r,i)=><div className="row" key={i}>{r}</div>)}</div>
- const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')}>{values.map((v,i)=><button key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===slot} onClick={()=>setSlot(i)}><i style={{background:v?(isSwitch?(v>=1000?'var(--green)':'var(--gold)'):(v>=90?'var(--green)':'var(--gold)')):'var(--faint)'}}/>{i+1}</button>)}</div>
- switch(id){
+ const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=><button key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}><i style={{background:v?(isSwitch?(v>=1000?'var(--relay-green)':'var(--relay-gold)'):(v>=90?'var(--relay-green)':'var(--relay-gold)')):'var(--relay-faint)'}}/>{i+1}</button>)}</div>
+ if(c.render)({glance,main,top,extra}=c.render({spec:c,size,state:s,set}))
+ else switch(id){
  case 'thermostat': {
    glance=metric(n('target')+'°',str('mode'))
    top=pick('mode',modes[str('mode')])
-   main=stepper('target',compact?metric(n('target')+'°'):<Dial onSet={value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'}/>)
-   extra=<div className="spread details"><small>Indoor {s.current}°F</small><div className="row"><small>Fan</small>{pick('fan','fan')}</div></div>
+   main=stepper('target',compact?metric(n('target')+'°'):<Dial onSet={value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'} min={c.fields.target.min} max={c.fields.target.max} step={c.fields.target.step} unit={c.fields.target.unit}/>)
+   extra=<div className="spread details"><small>Indoor {s.current}{c.fields.current.unit}</small><div className="row"><small>Fan</small>{pick('fan','fan')}</div></div>
    break
  }
  case 'light':{
@@ -78,7 +78,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
    glance=<small>{s.privacy?'Private':'Camera on'}</small>
    top=sw('privacy')
    main=<div className={'feed '+(s.privacy?'shut':'')}>
-    {!s.privacy&&!wire&&<img src={s.frame==='demo:porch'?porch:str('frame')} alt="Simulated front porch view at dusk"/>}
+    {!s.privacy&&!wire&&(artwork?.[str('frame')]||str('frame').startsWith('/')?<img src={artwork?.[str('frame')]??str('frame')} alt={c.label+' camera view'}/>:<span className="placeholder">No picture</span>)}
     {!s.privacy&&wire&&<span className="placeholder">Camera frame</span>}
     {s.privacy?<span className="row"><Icon name="lock"/>Privacy on</span>:<span className="live"><i/> LIVE</span>}
     <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
@@ -87,7 +87,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
  }
  case 'storage':{
    const parts=[n('media'),n('backups'),n('other')],used=round(sum(parts)),total=n('capacity'),p=round(used/total*100)
-   const colors=[c.accent,'#64b5fa','#f7bb69','var(--track)']
+   const colors=[c.accent,'#64b5fa','#f7bb69','var(--relay-track)']
    glance=metric(used,'/ '+total+' TB')
    top=!small&&<small>{Math.round(p)}% used</small>
    main=<>{glance}<div className="allocation" aria-label={p+'% used'}>{parts.map((v,i)=><i key={i} style={{width:v/total*100+'%',background:colors[i]}}/>)}</div>
@@ -96,20 +96,20 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
    break
  }
  case 'player':{
-   const one=s.track==='Afterglow',change=()=>set('track',one?'Tidal Glass':'Afterglow')
+   const tracks=c.fields.track.options??[],at=tracks.indexOf(str('track')),change=(by:number)=>()=>{if(tracks.length>1)set('track',tracks[(at+by+tracks.length)%tracks.length])}
    glance=<strong>{s.track}</strong>
    top=small?transport('playing'):<div className="row speaker"><Icon name="volume" size={15}/>{s.zone}</div>
-   main=<><div className="row album"><img alt="" src={one?dusk:sea}/><div><strong>{s.track}</strong><small>{one?'Lena North':'Coastline'}</small></div>
+   main=<><div className="row album">{art(str('track'),'music')}<div><strong>{s.track}</strong><small>{c.fields.track.labels?.[at]}</small></div>
    {compact&&transport('playing')}</div>
-   {full&&<><div className="row seek"><small>{minutes(n('elapsed'))}</small>{slide('elapsed','thin')}<small>3:48</small></div>
-   <div className="row playback">{btn('prev','Previous track',change)}{transport('playing')}{btn('next','Next track',change)}</div></>}</>
+   {full&&<><div className="row seek"><small>{minutes(n('elapsed'))}</small>{slide('elapsed','thin')}<small>{minutes(c.fields.elapsed.max!)}</small></div>
+   <div className="row playback">{btn('prev','Previous track',change(-1))}{transport('playing')}{btn('next','Next track',change(1))}</div></>}</>
    extra=<div className="row details"><Icon name="volume" size={18}/>{slide('volume')}<small>{s.volume}%</small></div>
    break
  }
  case 'request':{
    glance=<strong>{s.decision}</strong>
    top=!small&&<Pill text={str('decision')}/>
-   main=<>{full&&<div className="row album"><img alt="" src={poster}/><div><strong>{s.item}</strong><small>Requested by {s.by}</small></div></div>}
+   main=<>{full&&<div className="row album">{art(str('item'),'inbox')}<div><strong>{s.item}</strong><small>Requested by {s.by}</small></div></div>}
     {compact&&<strong>{s.item}</strong>}
     {s.decision==='Pending'?<div className="row decisions"><button className="btn" onClick={()=>set('decision','Denied')}><Icon name="close" size={17}/>Deny</button><button className="btn good" onClick={()=>set('decision','Approved')}><Icon name="check" size={17}/>Approve</button></div>:<small>Request {str('decision').toLowerCase()}</small>}</>
    extra=detail(str('ref'),str('format'))
@@ -142,11 +142,11 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
    break
  }
  case 'switch':case 'raid':{
-   const swt=id==='switch',v=arr(swt?'ports':'health')
-   const text=swt?v.filter(Boolean).length+' / 8 active':Math.min(...v)>=90?'Healthy':'Check drives'
+   const swt=id==='switch',v=arr(swt?'ports':'health'),at=Math.min(slot,v.length-1)
+   const text=swt?v.filter(Boolean).length+' / '+v.length+' active':Math.min(...v)>=90?'Healthy':'Check drives'
    glance=<strong>{text}</strong>
    top=!small&&<small>{text}</small>
-   main=<>{ports(v,swt)}<div className="spread"><strong>{swt?'Port':'Bay'} {slot+1}</strong><small>{swt?(v[slot]?v[slot]+' Mbps':'No link'):v[slot]+'% health · '+arr('temps')[slot]+'°C'}</small></div></>
+   main=<>{ports(v,swt)}<div className="spread"><strong>{swt?'Port':'Bay'} {at+1}</strong><small>{swt?(v[at]?v[at]+' Mbps':'No link'):v[at]+'% health · '+arr('temps')[at]+'°C'}</small></div></>
    extra=swt?detail(s.model,s.watts+' W PoE'):detail(s.raid,s.capacity)
    break
  }
@@ -166,7 +166,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
    const status=air?quality(v):v<n('low')?'Low':v>n('high')?'High':'In range'
    top=!small&&<Pill text={status}/>
    glance=metric(v,air?'AQI':'%')
-   main=<>{glance}<div className="band" style={{background:air?'linear-gradient(to right,var(--green) 33%,var(--gold) 33% 66%,var(--red) 66%)':'linear-gradient(to right,var(--track) '+s.low+'%,var(--green) '+s.low+'% '+s.high+'%,var(--track) '+s.high+'%)'}}><i style={{left:p+'%'}}/></div>
+   main=<>{glance}<div className="band" style={{background:air?'linear-gradient(to right,var(--relay-green) 33%,var(--relay-gold) 33% 66%,var(--relay-red) 66%)':'linear-gradient(to right,var(--relay-track) '+s.low+'%,var(--relay-green) '+s.low+'% '+s.high+'%,var(--relay-track) '+s.high+'%)'}}><i style={{left:p+'%'}}/></div>
     {full&&<div className="spread"><small>{air?'Good':'0%'}</small><small>{air?'Moderate':s.low+'–'+s.high+'% target'}</small><small>{air?'High':'100%'}</small></div>}</>
    extra=air?detail('PM2.5 · '+s.dust+' µg/m³','CO₂ · '+s.co2+' ppm'):detail(s.sensor,s.temp+'°F')
    break
@@ -188,7 +188,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
  }
  case 'battery':{
    glance=metric(s.level,'%')
-   main=<>{glance}<div className="cells">{Array.from({length:10},(_,i)=><i key={i} style={{background:'linear-gradient(to right, var(--accent) '+(n('level')-10*i)*10+'%, var(--track) 0)'}}/>)}</div>{full&&<small>{s.status}{s.status!=='Idle'&&' · '+s.rate+' kW'}</small>}</>
+   main=<>{glance}<div className="cells">{Array.from({length:10},(_,i)=><i key={i} style={{background:'linear-gradient(to right, var(--relay-accent) '+(n('level')-10*i)*10+'%, var(--relay-track) 0)'}}/>)}</div>{full&&<small>{s.status}{s.status!=='Idle'&&' · '+s.rate+' kW'}</small>}</>
    extra=detail(round(n('capacity')*n('level')/100)+' kWh left',s.capacity+' kWh total')
    break
  }
@@ -203,7 +203,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
  }
  case 'volumes':{
    glance=metric(Math.max(...arr('usage')),'% peak')
-   main=<div className="volumeRows">{arr('usage').map((v,i)=><div className="row" key={i}><small>{['Media','Archive','Shared'][i]}</small><Meter value={v}/><span>{v}%</span></div>)}</div>
+   main=<div className="volumeRows">{arr('usage').map((v,i)=><div className="row" key={i}><small>{c.fields.usage.labels?.[i]??'Volume '+(i+1)}</small><Meter value={v}/><span>{v}%</span></div>)}</div>
    extra=detail(s.pool,s.parity)
    break
  }
@@ -216,38 +216,38 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardP
  }
  case 'motion':{
    glance=metric(s.detected?'Motion':'Clear')
-   main=<>{glance}<div className="cells">{arr('events').map((v,i)=><i key={i} style={{background:'var(--accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>{full&&<small>Last movement · {s.last}</small>}</>
+   main=<>{glance}<div className="cells">{arr('events').map((v,i)=><i key={i} style={{background:'var(--relay-accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>{full&&<small>Last movement · {s.last}</small>}</>
    extra=detail('Last hour · 5 min each',s.battery+'% battery')
    break
  }
  case 'queue':case 'logs':case 'task':case 'health':{
    const queue=id==='queue',task=id==='task',health=id==='health'
    if(queue)top=transport('running')
-   const keys=task?['disks','firmware','logs']:health?['api','index','sync']:['first','second','third']
+   const keys=task?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):health?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):['first','second','third']
    const count=keys.filter(k=>s[k]).length
-   glance=task||health?metric(count+'/3',task?'done':'online'):<strong className="truncate">{queue?(s.running?'Running':'Paused'):s.first}</strong>
-   if((task||health)&&!small)top=<small>{count} / 3 {task?'done':'online'}</small>
-   main=compact&&task?<>{glance}<Meter value={count/3*100}/></>:list(keys.map((k,i)=>task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{['Hub API','Indexer','Sync'][i]}</span><small className={s[k]?'ok':'warn'}>{s[k]?'Online':'Offline'}</small></>:<><Icon name={queue?(i?'clock':s.running?'play':'pause'):['check','refresh','wifi'][i]} size={16}/><span className="truncate">{s[k]}</span></>))
+   glance=task||health?metric(count+'/'+keys.length,task?'done':'online'):<strong className="truncate">{queue?(s.running?'Running':'Paused'):s.first}</strong>
+   if((task||health)&&!small)top=<small>{count} / {keys.length} {task?'done':'online'}</small>
+   main=compact&&task?<>{glance}<Meter value={count/keys.length*100}/></>:list(keys.map((k,i)=>task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{c.fields[k].labels?.[0]??c.fields[k].help}</span><small className={s[k]?'ok':'warn'}>{s[k]?'Online':'Offline'}</small></>:<><Icon name={queue?(i?'clock':s.running?'play':'pause'):['check','refresh','wifi'][i]} size={16}/><span className="truncate">{s[k]}</span></>))
    extra=queue?detail((s.running?s.workers:0)+' workers',s.rate+' jobs/h'):task?detail(s.owner,'Due '+s.due):health?detail(s.host,'Every '+s.period+'s'):detail(s.source,s.retention)
    break
  }
  case 'counter':case 'number':{
    const counter=id==='counter'
-   glance=metric(s.value,counter?'guests':'min')
-   main=counter?<>{stepper('value',glance)}{full&&<button className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric value={n('value')} send={v=>set('value',v)}/>{full&&<small>1–120 minutes</small>}</>
-   extra=detail(s.area,counter?'Max 30':s.frequency)
+   glance=metric(s.value,counter?'guests':c.fields.value.unit)
+   main=counter?<>{stepper('value',glance)}{full&&<button className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
+   extra=detail(s.area,counter?'Max '+c.fields.value.max:s.frequency)
    break
  }
  case 'memory':{
    const p=Math.round(n('used')/n('total')*100)
    glance=metric(p,'%')
-   main=<div className="row memory"><div className="donut" style={css({'--pct':p+'%'})}><strong>{p}%</strong></div><div><strong>{s.used} GB used</strong><small>{round(n('total')-n('used'))} GB free</small></div></div>
+   main=<div className="row memory"><div className="donut" style={css({'--relay-pct':p+'%'})}><strong>{p}%</strong></div><div><strong>{s.used} GB used</strong><small>{round(n('total')-n('used'))} GB free</small></div></div>
    extra=detail(s.total+' GB total',s.swap+' GB swap')
    break
  }
  }
  const camera=id==='camera'&&!small
- return <article aria-label={c.title+' · '+size} data-card={id} className={'card '+size+' '+id+(wire?' wire':'')} style={css({'--accent':accent})}>
+ return <article aria-label={c.title+' · '+size} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')} style={css({'--relay-accent':accent})}>
   {!camera&&<header className="spread"><div className="row name"><span className="token"><Icon name={icon} size={19}/></span><strong className="truncate" title={c.label}>{small&&id==='queue'?'Queue':c.label}</strong></div>{top}</header>}
   <div className="body">{small?glance:main}</div>
   {large&&extra}

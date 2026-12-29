@@ -42,8 +42,10 @@ export class HttpGatewayAccess implements GatewayAccess {
 
   constructor(baseURL: string, ask: GatewayAsk, options: Options = {}) {
     const url = new URL(baseURL, globalThis.location?.href ?? 'https://localhost/')
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) {
-      throw new Error('Provide an HTTPS gateway URL without credentials, query or fragment.')
+    // Plain HTTP would expose the PIN on the network. Only this computer itself is exempt.
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if (!(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) || url.username || url.password || url.hash || url.search) {
+      throw new Error('Provide an HTTPS gateway URL (or localhost) without credentials, query or fragment.')
     }
     this.base = url.href.replace(/\/+$/, '')
     this.ask = ask
