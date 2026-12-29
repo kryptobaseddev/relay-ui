@@ -1,6 +1,7 @@
 // Checks the files a host installs, in plain Node with no browser, the way a server renders them.
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
+import {dirname,join} from 'node:path'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup as html} from 'react-dom/server'
 import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
@@ -97,4 +98,11 @@ for(const [name] of css.matchAll(/--[a-zA-Z][\w-]*/g))assert.ok(name.startsWith(
 for(const [,name] of css.matchAll(/@keyframes ([\w-]+)/g))assert.ok(name.startsWith('relay-'))
 const code=readdirSync('dist/lib').filter(f=>f.endsWith('.js')).map(f=>readFileSync('dist/lib/'+f,'utf8')).join('\n')
 assert.ok(!/PinVault|demo:porch'|data:image|setInterval\(\(\)=>\{\s*const p/.test(code),'demo code in the library')
+// Server code stays apart: none of it in the browser files, and no React, Node or framework in the plain server entry.
+assert.ok(!/PBKDF2|relay-pin|better-auth|createPins/.test(code),'server code in the browser files')
+const graph=file=>{
+  const source=readFileSync(file,'utf8')
+  return source+[...source.matchAll(/from\s*"(\.[^"]+)"/g)].map(([,next])=>graph(join(dirname(file),next))).join('')
+}
+for(const name of ['index','testing'])assert.ok(!/from\s*"[^.]|import\(|require\(|process\.|Buffer\b/.test(graph('dist/lib/server/'+name+'.js')),name+' needs something from outside')
 console.log('Library checks passed: server rendering, flexible lists, own cards, scoped styles, safe PIN address. '+Math.round(code.length/1024)+' KB of code, '+Math.round(css.length/1024)+' KB of styles.')

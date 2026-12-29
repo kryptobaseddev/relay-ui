@@ -12,6 +12,10 @@
     "src/index.ts",
     "src/contract.ts",
     "src/testing.ts",
+    "src/server/index.ts",
+    "src/server/testing.ts",
+    "src/server/better-auth.ts",
+    "src/server/better-auth-client.ts",
     "src/assets.d.ts"
   ]
 }
