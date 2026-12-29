@@ -1,0 +1,64 @@
+# Relay · Home hub card kit
+
+Relay is a React and TypeScript library for exploring home hub interfaces with simulated entities. The 42 card types use four sizes and two rendering modes. The demo has no connection to a home network or device.
+
+## Start a review
+
+Open the standalone HTML file in a modern browser. It runs from disk without a server. If using the source package, build it with the commands below and open `dist/index.html`.
+
+1. Choose a category or search by entity, action or field. Press / to focus search. Use the star to keep a shortlist on this browser.
+2. Click a card name to compare its four layouts side by side. Change the thermostat target in one size and watch all sizes update. Toggle Wireframe to see the interactive regions.
+3. Click the code icon under a card for its I/O contract. Edit the current input in the JSON editor and choose **Apply input**. For a useful failure case, set NAS capacity below the total stored data. Use **Load current** to bring back the latest valid snapshot.
+4. Try approving a request. The decision becomes final for that sample until reset. The lock and alarm panels ask for confirmation. Open **Event log** to compare command arguments, expected revisions and accepted snapshots.
+5. Use **Share** to send an offline HTML copy or the machine-readable catalog. Copies start with default demo values. The command log and any edited snapshots stay in the original tab. Use **Export log** separately if you want to include the session history.
+
+Large and medium previews expose more detail than the smaller surfaces. Each caption opens the same inspector in every size. Time-window selectors, port and drive selection, favorites and inspection are local UI choices. They do not issue device commands.
+
+## Run from source
+
+Use Node.js 22.18+ or 24+ and npm. Dependencies include React, React DOM, TypeScript and esbuild.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+The last command serves the build at http://127.0.0.1:4173 on a machine that permits local listeners. You may also open the built HTML directly. Run `npm run reference` to regenerate the Markdown and JSON from the same spec objects as the React views. The test suite validates sample data, renders all card variants and checks the HTTP adapter against a stubbed fetch function.
+
+## Use in a hub
+
+- **Controlled view** — render `HubCard` with a spec, size, complete state, send callback and optional wireframe flag. The sending function receives an action and flat args object.
+- **Connected view** — pass a transport and entity ID to `ConnectedCard`. See [the integration guide](TRANSPORT.md) for a sample. The connected wrapper checks the state, stages continuous inputs and provides a reconnect action. The gallery uses its own memory bus for inspection and event history.
+- **State and commands** — the [card reference](reference/Card-reference.md) lists every field, unit, action, layout priority, endpoint and example. [Relay-catalog.json](reference/Relay-catalog.json) is its machine-readable counterpart. Entity IDs in examples match the demo card IDs. Real installations can map several IDs to one type.
+- **Styles** — include both base and card CSS. The base stylesheet includes a document reset, common utility classes and theme tokens. Scope those rules in a host with its own CSS reset. Set the document root's data-theme attribute to light for the light palette. The gallery's navigation and dialogs use the separate studio stylesheet.
+- **Artwork** — load JPG and SVG as URLs. esbuild embeds them here. The demo camera uses an original generated still, the album and poster are vector artwork, and the player has no audio. Replace the media fixture and supply a camera integration for hardware.
+
+### Files to extend
+
+| File | Responsibility |
+| --- | --- |
+| src/catalog.ts | Categories, scale, initial state, field constraints, actions and state transitions |
+| src/manifest.ts | Versioned JSON handoff and action samples |
+| src/Card.tsx | Controlled cards and size-specific layouts |
+| src/Visuals.tsx | SVG dial, time-series plots, bar charts and meters |
+| src/Icon.tsx | Local line icons |
+| src/transport.ts | Transport, in-memory simulator and fetch adapter |
+| src/ConnectedCard.tsx | React subscription lifecycle and command reconciliation |
+| src/simulator.tsx | Demo state, bounded event log and timers |
+| src/main.tsx and src/Studio.tsx | Catalog shell, inspector, documentation and exports |
+
+## Extend the catalog
+
+1. Register a unique card ID, category, title, icon, accent, four layout descriptions and field definitions. Use a distinct action name per writable field. Provide a matching sample for every required input.
+2. Handle the ID in HubCard. Reserve the glance output for Small and the extra footer for Large. Put one frequent action in Compact. Avoid placing essential alerts exclusively in the expanded footer.
+3. Add cross-field constraints to validate and any derived changes to reduce. The gateway remains responsible for all authorization, validation and command conflict handling.
+4. Run tests, regenerate the reference and inspect both themes. Test extreme values, long text, keyboard controls, stale updates and disconnections before using the card with real data.
+
+## Simulation boundary
+
+The demo keeps all entities in memory. Local storage holds the theme and favorites when available. The player advances once per second and stops after 3 minutes 48 seconds. Download progress uses a 30× clock and a real-rate ETA. Backups advance four percent per tick. Sensors and charts use fixed sample values until replaced. The event log keeps up to 100 manual actions, input updates and individual resets. Timers do not fill the log.
+
+Physical integrations require a gateway implementing the proposed protocol or a custom adapter. The sample does not implement device discovery, persistent job execution, authentication, a streaming camera pipeline or remote access. Review [TRANSPORT.md](TRANSPORT.md) before connecting live devices.
+
