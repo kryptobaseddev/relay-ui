@@ -1,5 +1,9 @@
 # Relay release notes
 
+## 1.2.1 · 2026-12-29
+
+Relay is public. It is free for noncommercial use under the PolyForm Noncommercial License 1.0.0, see [LICENSE](LICENSE). The code is the same as 1.2.0.
+
 ## 1.2.0 · 2026-12-29
 
 Relay is now a library that other apps can install. The demo works as before.

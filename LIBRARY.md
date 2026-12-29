@@ -7,7 +7,7 @@ Relay is a React 19 library. It runs in the browser, renders on a server, and ch
 The package is not on npm yet. Download the `.tgz` file from the GitHub release, keep it in your project and install that file:
 
 ```sh
-npm install ./vendor/kryptobaseddev-relay-ui-1.2.0.tgz
+npm install ./vendor/kryptobaseddev-relay-ui-1.2.1.tgz
 ```
 
 React 19 must be installed in your app.

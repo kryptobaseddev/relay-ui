@@ -13,7 +13,7 @@ export function sampleValue(field:Field) {
 
 export function manifest(selection:Spec[]=cards){
   return {
-    version:1,release:'1.2.0',
+    version:1,release:'1.2.1',
     access:{
       pinLengths:[4,6,8], pinFormat:'digit string',setup:'enter twice',roles:['Owner','Member'],
       attempts:{default:3,min:1,max:10},retrySeconds:{default:30,min:1,max:3600},

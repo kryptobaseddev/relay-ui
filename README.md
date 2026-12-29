@@ -2,7 +2,7 @@
 
 Relay is a React and TypeScript library for exploring home hub interfaces with simulated entities. The 42 card types use four sizes and two rendering modes. The demo has no connection to a home network or device.
 
-**Version 1.2.0** turns the kit into an installable library. See [Use Relay in your app](LIBRARY.md) and the [roadmap](ROADMAP.md). Version 1.1.0 added centralized PIN access for every card. Start with [Access control](ACCESS.md), see the [release notes](CHANGELOG.md) or [connect the local Git repository to GitHub](VERSIONING.md). Keep the hidden `.git` and `.github` folders when extracting the kit.
+**Version 1.2** turns the kit into an installable library. See [Use Relay in your app](LIBRARY.md) and the [roadmap](ROADMAP.md). Version 1.1.0 added centralized PIN access for every card. Start with [Access control](ACCESS.md), see the [release notes](CHANGELOG.md) or [connect the local Git repository to GitHub](VERSIONING.md). Keep the hidden `.git` and `.github` folders when extracting the kit.
 
 ## Start a review
 
@@ -85,3 +85,7 @@ The generator captures synthetic profiles and sample PIN interactions in a new b
 The demo keeps all entities in memory. Local storage holds the theme and favorites when available. The player advances once per second and stops after 3 minutes 48 seconds. Download progress uses a 30× clock and a real-rate ETA. Backups advance four percent per tick. Sensors and charts use fixed sample values until replaced. The event log keeps up to 100 manual actions, input updates and individual resets. Timers do not fill the log.
 
 Physical integrations require a gateway implementing the proposed protocol or a custom adapter. The sample does not implement device discovery, persistent job execution, production authentication, a streaming camera pipeline or remote access. Review [TRANSPORT.md](TRANSPORT.md) before connecting live devices.
+
+## License
+
+The source is public under the [PolyForm Noncommercial License 1.0.0](LICENSE), in all versions in this repository. Use it, change it and share it for any noncommercial purpose, such as your own home. Commercial use is not permitted. Bundled third-party parts keep their own licenses, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
