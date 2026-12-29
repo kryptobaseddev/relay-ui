@@ -72,6 +72,8 @@ assert.ok(protectsView(own)&&!protectsView({...own,protectView:false})&&protects
 assert.ok(settles({...own,fields:{level:{initial:1,help:'',min:0,max:9,step:1,write:'setValue'}}},'setValue')&&!settles(light,'setPower'))
 assert.ok(!html(h(HubCard,{spec:light,state:seed.light,size:'Large',send(){}})).match(/<button(?! type)/))
 
+assert.ok(!draw(lookup.camera,{...seed.camera,frame:'none'}).includes('LIVE'),'no picture, no LIVE')
+
 // A PIN never travels over plain HTTP, except to this computer.
 const ask=async()=>false
 for(const url of ['https://hub.example/api','http://localhost:3000/api','http://127.0.0.1/api'])new HttpGatewayAccess(url,ask)

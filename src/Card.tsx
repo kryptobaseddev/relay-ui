@@ -76,12 +76,13 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    break
  }
  case 'camera':{
+   const picture=artwork?.[str('frame')]??(str('frame').startsWith('/')?str('frame'):undefined)
    glance=<small>{s.privacy?'Private':'Camera on'}</small>
    top=sw('privacy')
    main=<div className={'feed '+(s.privacy?'shut':'')}>
-    {!s.privacy&&!wire&&(artwork?.[str('frame')]||str('frame').startsWith('/')?<img src={artwork?.[str('frame')]??str('frame')} alt={c.label+' camera view'}/>:<span className="placeholder">No picture</span>)}
+    {!s.privacy&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">No picture</span>)}
     {!s.privacy&&wire&&<span className="placeholder">Camera frame</span>}
-    {s.privacy?<span className="row"><Icon name="lock"/>Privacy on</span>:<span className="live"><i/> LIVE</span>}
+    {s.privacy?<span className="row"><Icon name="lock"/>Privacy on</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
     <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
    extra=detail(str('resolution'),s.motion?'Motion detected':'No motion')
    break

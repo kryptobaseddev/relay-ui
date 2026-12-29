@@ -12,7 +12,7 @@ Order can change. Each step ships as its own version.
 
 ## Known limits in 1.2
 - Event lists, queues and checklists have a fixed set of rows. Real rows come with 2.0.
-- The camera card always shows LIVE, also for a still picture.
+- The camera card shows LIVE for any picture, also a still one.
 - Card heights are fixed per size. Very long names are cut with the full text on hover only.
 - Small print has tight line spacing and some colours are not tokens yet.
 - Previous and next in the player step through the choices in the card, not a real queue.
