@@ -219,14 +219,19 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
   // Saving makes the card inert, which drops keyboard focus. Give it back to the same control.
   const root = useRef<HTMLDivElement>(null)
   const held = useRef(-1)
+  const wasWorking = useRef(false)
   const pressed = useRef<Element | null>(null)
   const working = !!view?.saving || !!view?.gate?.opening
   const controls = () => [...(root.current?.querySelectorAll<HTMLElement>('button,input,select,[tabindex]') ?? [])]
   useBrowserLayoutEffect(() => {
-    if (working || held.current < 0) return
+    // A preview comes first. Wait until saving has started and ended.
+    if (working) { wasWorking.current = true; return }
+    if (!wasWorking.current) return
+    wasWorking.current = false
+    if (held.current < 0) return
     const list = controls(), target = list[held.current] ?? list[0]
     held.current = -1
-    if (!document.activeElement || document.activeElement === document.body) target?.focus()
+    if (!document.activeElement || document.activeElement === document.body) target?.focus({ preventScroll: true })
   })
   // Safari does not focus a button that is pressed, so note the pressed control as well.
   const note = (e: { target: EventTarget }) => { pressed.current = (e.target as Element).closest('button,input,select,[tabindex]') }

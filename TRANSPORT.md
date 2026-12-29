@@ -75,7 +75,7 @@ import { ConnectedCard } from '@kryptobaseddev/relay-ui'
 import { lookup } from '@kryptobaseddev/relay-ui'
 import { HttpTransport } from '@kryptobaseddev/relay-ui'
 import { HttpGatewayAccess } from '@kryptobaseddev/relay-ui'
-import { PinHost, gatewayPrompt, type Profile } from '@kryptobaseddev/relay-ui'
+import { PinHost, RelayRoot, gatewayPrompt, type Profile } from '@kryptobaseddev/relay-ui'
 
 const api = 'https://hub.example/api' // Replace with your own gateway.
 const transport = new HttpTransport(api)

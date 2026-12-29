@@ -1,5 +1,6 @@
 import {useId,useState,type PointerEvent} from 'react'
 import {Icon} from './Icon'
+import {nearestStep} from './catalog'
 // Rounded, because a server and a browser can differ in the last digits.
 const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
 export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;onSet:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
@@ -7,8 +8,8 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
  const arc=(v:number)=>'M'+xy(147,70).join(',')+' A70,70 0 '+(v>327?1:0)+',1 '+xy(v,70).join(',')
  const grad=useId()
  const set=(next:number)=>{
-   const clamped=Math.max(min,Math.min(max,round(min+Math.round((next-min)/step)*step)))
-   if(clamped!==target)onSet(clamped)
+   const allowed=nearestStep({min,max,step},next)
+   if(allowed!==target)onSet(allowed)
  }
  function drag(e: PointerEvent<HTMLDivElement>){
    const box=e.currentTarget.getBoundingClientRect()
@@ -68,10 +69,14 @@ export function Line({values,second,range,unit,compact}:{values:number[];second?
   {!compact&&<div className="spread axis">{[4,3,2,1,0].map(n=><small key={n}>{n?range*n/4+'h ago':'Now'}</small>)}</div>}
  </div>
 }
+/** At most 48 marks fit. Past that, each shows the highest value of its group. */
+export function grouped(values:number[]){
+ const per=Math.ceil(values.length/48)
+ return per<2?values:Array.from({length:Math.ceil(values.length/per)},(_,i)=>Math.max(...values.slice(i*per,(i+1)*per)))
+}
 export function Bars({values,solar=false,compact=false}:{values:number[];solar?:boolean;compact?:boolean}){
  const unit=solar?' kWh':'%',n=values.length,most=Math.max(...values)
- // Past 48 values each bar shows the highest one of its group.
- const per=Math.ceil(n/48),bars=per<2?values:Array.from({length:Math.ceil(n/per)},(_,i)=>Math.max(...values.slice(i*per,(i+1)*per)))
+ const bars=grouped(values)
  const hour=(i:number)=>String((n<=18?6+i:i)%24).padStart(2,'0')+':00'
  return <div className={'bars'+(n>16?' many':'')} role="img" aria-label={n<=24?values.join(', ')+unit:n+' values, average '+avg(values)+unit+', highest '+most+unit}>{bars.map((v,i)=><i key={i} style={{height:Math.max(2,v/(solar?Math.max(0.1,most):100)*100)+'%'}} title={v+(solar?' kWh':'%')}>{!compact&&(solar?n<=24&&i%7===0:n<=16)&&<small>{solar?hour(i):i+1}</small>}</i>)}</div>
 }

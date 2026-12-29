@@ -16,4 +16,5 @@ Order can change. Each step ships as its own version.
 - Card heights are fixed per size. Very long names are cut with the full text on hover only.
 - Small print has tight line spacing and some colours are not tokens yet.
 - Previous and next in the player step through the choices in the card, not a real queue.
+- Sliders, dials, plus and minus wait a quarter of a second for the last movement. A change is lost if the page closes within that time.
 - A slider's track is thin on touch screens. The handle is larger there.

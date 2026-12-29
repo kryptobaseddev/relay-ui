@@ -1,4 +1,4 @@
-import {useContext, useEffect, useRef, useState, useSyncExternalStore} from 'react'
+import {useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react'
 import {Icon} from './Icon'
 import {InsideRelay,RelayRoot} from './RelayRoot'
 import type {GatewayAsk} from './GatewayAccess'
@@ -23,7 +23,7 @@ type SetupOptions = {
   create:(name:string,first:string,repeat:string)=>Promise<string>
 }
 type Options = VerifyOptions | SetupOptions
-type Prompt = {options:Options; key:number; finish:(id:string|null)=>void}
+type Prompt = {options:Options; key:number; finish:(id:string|null|Promise<string|null>)=>void}
 
 const listeners = new Set<()=>void>()
 let active:Prompt|null=null
@@ -39,7 +39,7 @@ function present(options:Options):Promise<string|null> {
   return new Promise(resolve=>{
     const key=++count
     const abort=()=>finish(null)
-    function finish(id:string|null){
+    function finish(id:string|null|Promise<string|null>){
       if(active?.key!==key)return
       signal?.removeEventListener('abort',abort)
       active=null
@@ -63,13 +63,14 @@ export function gatewayPrompt(
     return (await requestPin({title:describe(entityId,command),subject:entityId,profiles:listProfiles(),verify,signal})) !== null
   }
 }
-export function PinHost(){
+/** Mount one per app. Set the theme when it stands outside RelayRoot. */
+export function PinHost({theme}:{theme?:'dark'|'light'}={}){
   const prompt=useSyncExternalStore(subscribe,()=>active,()=>null)
   useEffect(()=>()=>{active?.finish(null)},[])
   const inside=useContext(InsideRelay)
   if(!prompt)return null
   const pad=<Pad key={prompt.key} prompt={prompt}/>
-  return inside?pad:<RelayRoot>{pad}</RelayRoot>
+  return inside?pad:<RelayRoot theme={theme}>{pad}</RelayRoot>
 }
 export function timeLeft(seconds:number){
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
@@ -93,6 +94,9 @@ function Pad({prompt}:{prompt:Prompt}){
   const prior=useRef('')
   const ref=useRef<HTMLDialogElement>(null)
   const sending=useRef(false)
+  // A new PIN that is already on its way cannot be called back, so closing still reports it.
+  const creating=useRef<Promise<string|null>|null>(null)
+  const leave=()=>finish(creating.current)
   const user=users[index]
   const size=user?.length??digits
   const until=user?.lockedUntil??0
@@ -103,7 +107,8 @@ function Pad({prompt}:{prompt:Prompt}){
   const profile=stage==='profile'
   const blocked=busy||locked||ok
 
-  useEffect(()=>{
+  // A layout effect, so the browser can hand focus back before the dialog leaves the page.
+  useLayoutEffect(()=>{
     const el=ref.current!, old=document.body.style.overflow
     el.showModal()
     document.body.style.overflow='hidden'
@@ -162,7 +167,9 @@ function Pad({prompt}:{prompt:Prompt}){
         }
         id=user.id
       }else{
-        id=await setup!.create(name.trim(),prior.current,value)
+        const saving=setup!.create(name.trim(),prior.current,value)
+        creating.current=saving.catch(()=>null)
+        id=await saving
         prior.current=''
       }
       accepted(true);setValue('')
@@ -172,7 +179,7 @@ function Pad({prompt}:{prompt:Prompt}){
         prior.current='';step('profile');reject(e instanceof Error?e.message:'Could not save this profile.')
       }else reject('Unable to verify. Check the connection.')
     }finally{
-      pending(false);sending.current=false
+      pending(false);sending.current=false;creating.current=null
     }
   }
 
@@ -180,9 +187,9 @@ function Pad({prompt}:{prompt:Prompt}){
   const initialHelp=available==null?'Enter your '+size+'-digit PIN'
     :available+(available===1?' attempt available':' attempts available')
   return <dialog ref={ref} aria-label={title} className={'pin-dialog '+(profile?'is-profile':'')+(locked?' is-locked':'')+(ok?' is-good':'')}
-    onCancel={e=>{e.preventDefault();finish(null)}}
+    onCancel={e=>{e.preventDefault();leave()}}
     // A browser may close the dialog by itself. That always means no.
-    onClose={()=>{if(!ref.current?.open)finish(null)}}
+    onClose={()=>{if(!ref.current?.open)leave()}}
     onKeyDown={e=>{
       e.stopPropagation()
       if(profile||e.ctrlKey||e.metaKey||e.altKey)return
@@ -195,7 +202,7 @@ function Pad({prompt}:{prompt:Prompt}){
       }
     }}>
    <div className="pin-pane">
-    <button type="button" className="ib pin-close" onClick={()=>finish(null)} aria-label="Cancel PIN entry"><Icon name="close" size={18}/></button>
+    <button type="button" className="ib pin-close" onClick={leave} aria-label="Cancel PIN entry"><Icon name="close" size={18}/></button>
     <div className="pin-intro">
      <div className="pin-symbol"><Icon name={icon} size={24}/></div>
      <h2>{title}</h2>

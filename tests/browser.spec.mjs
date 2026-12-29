@@ -29,7 +29,7 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     await p.route('https://hub.test/**',async r=>{
       const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*'}
       if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:cors})
-      if(r.request().url().endsWith('/commands')){commands++;return r.fulfill({headers:cors,json:{revision:1,at:new Date().toISOString(),state:{}}})}
+      if(r.request().url().endsWith('/commands')){commands++;return r.fulfill({headers:cors,json:{revision:99,at:new Date().toISOString(),state:{...await p.evaluate(()=>window.lockSeed),locked:false}}})}
       checks++;await new Promise(f=>{answer=f});await r.fulfill({headers:cors,json:{grant:'G1'}}).catch(()=>{})
     })
     try{
@@ -42,8 +42,8 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
       if(size!=='Small'){
         await press(p.locator('[data-door=porch]').getByRole('button',{name:'Unlock view, Porch'}));await pin('2580');await gone()
         await p.locator('[data-door=porch]').getByText('SECRET').waitFor();ok(name+' own camera opens',true)
-        const front=p.locator('[data-door=front]'),unlock=front.getByRole('button',{name:'Unlock door, Front door'})
-        ok(name+' doors have their own names',await p.getByRole('button',{name:'Unlock door, Back door'}).count()===1)
+        const front=p.locator('[data-door=front]'),unlock=front.getByRole('button',{name:'Unlock door, Front door',exact:true})
+        ok(name+' doors have their own names',await p.getByRole('button',{name:'Unlock door, Back door',exact:true}).count()===1)
         await unlock.focus();await press(unlock);await keypad.waitFor()
         const box=await keypad.boundingBox(),x=await keypad.getByRole('button',{name:'Cancel PIN entry'}).boundingBox()
         ok(name+' keypad fits',box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height)
@@ -53,12 +53,12 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
         // Enter types the focused digit.
         await keypad.getByRole('button',{name:'7',exact:true}).focus();await p.keyboard.press('Enter');ok(name+' Enter types a digit',await keypad.getByRole('img',{name:'1 of 4 digits entered'}).count()===1)
         await press(keypad.getByRole('button',{name:'Reset'}));await pin('2580');await gone()
-        const lock=front.getByRole('button',{name:'Lock door, Front door'});await lock.waitFor();await p.waitForTimeout(80)
+        const lock=front.getByRole('button',{name:'Lock door, Front door',exact:true});await lock.waitFor();await p.waitForTimeout(80)
         ok(name+' right PIN unlocks once',JSON.stringify(await p.evaluate(()=>window.sent))==='[["front",{"locked":false}]]')
         ok(name+' focus returns to the door',await focus()==='Lock door, Front door',await focus())
         // Closing during the check always means no, whatever the server answers later.
         for(const way of ['escape','button','browser']){
-          const before=checks,slow=p.locator('[data-door=slow]').getByRole('button',{name:'Unlock door, Slow door'})
+          const before=checks,slow=p.locator('[data-door=slow]').getByRole('button',{name:'Unlock door, Slow door',exact:true})
           await press(slow);await keypad.waitFor();await pin('2580');for(let i=0;i<40&&checks===before;i++)await p.waitForTimeout(25)
           ok(name+' check is running '+way,checks===before+1)
           if(way==='escape')for(let i=0;i<4;i++)await p.keyboard.press('Escape')
@@ -68,7 +68,40 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
           ok(name+' no command after closing by '+way,commands===0)
           ok(name+' door still locked '+way,await slow.count()===1)
         }
-        await press(p.locator('[data-door=back]').getByRole('button',{name:'Unlock door, Back door'}));await keypad.waitFor();ok(name+' next request opens',true);await p.keyboard.press('Escape');await gone()
+        { // The same door does open when nobody closes the keypad.
+          const before=checks;await press(p.locator('[data-door=slow]').getByRole('button',{name:'Unlock door, Slow door',exact:true}));await keypad.waitFor();await pin('2580')
+          for(let i=0;i<40&&checks===before;i++)await p.waitForTimeout(25)
+          answer();await p.locator('[data-door=slow]').getByRole('button',{name:'Lock door, Slow door',exact:true}).waitFor();ok(name+' the right PIN sends one command',commands===1,commands+' commands')
+        }
+        // A confirmation says what it does, and ends when the door changes.
+        const plain=p.locator('[data-cell=lock]');await press(plain.getByRole('button',{name:'Unlock door, Front door',exact:true}));await plain.getByText('Unlock door?').waitFor()
+        await p.evaluate(()=>window.setLock(false));await plain.getByRole('button',{name:'Lock door, Front door',exact:true}).waitFor();ok(name+' confirmation ends when the door changes',await plain.getByText('door?').count()===0)
+        await press(plain.getByRole('button',{name:'Lock door, Front door',exact:true}));await plain.getByText('Lock door?').waitFor();await press(plain.getByRole('button',{name:'Confirm'}));await plain.getByText('Locked',{exact:true}).waitFor();ok(name+' confirmation does what it says',true)
+        // A new PIN that is already being saved is still reported after closing.
+        await p.evaluate(()=>{window.result=window.enrollPin({title:'New PIN',subject:'Home',name:'Al',length:4,create:()=>new Promise(r=>{window.saved=()=>r('al')})})})
+        await press(keypad.getByRole('button',{name:'Continue'}));await pin('2580');await pin('2580');await p.waitForFunction(()=>window.saved);await p.keyboard.press('Escape');await gone()
+        ok(name+' saved PIN is reported',await p.evaluate(()=>{window.saved();return window.result})==='al')
+        // A keypad opened by the host gives focus back to the host.
+        await p.locator('#host-button').focus();await p.evaluate(()=>{window.requestPin({title:'Host',subject:'Host',profiles:[{id:'1',name:'Sam',length:4}],verify:async()=>({ok:true})})});await keypad.waitFor();await p.keyboard.press('Escape');await gone()
+        ok(name+' focus returns to the host',await p.evaluate(()=>document.activeElement?.id)==='host-button',await focus())
+        // A lamp that reports 0 while off can be switched on.
+        await p.evaluate(()=>{window.sent.length=0});const lampCard=p.locator('[data-door=lamp]');await press(lampCard.getByRole('switch'));await lampCard.locator('[role=switch][aria-checked=true]').waitFor();ok(name+' lamp at 0 switches on',true)
+        // The built-in slider: one drag, one value, and the keyboard keeps its place.
+        for(const [id,extra] of [['lamp',false],['safe',true]]){
+          const s=p.locator('[data-door='+id+'] input[type=range]');await s.scrollIntoViewIfNeeded();await p.evaluate(()=>{window.sent.length=0});await s.focus()
+          for(let i=0;i<3;i++)await p.keyboard.press('ArrowRight')
+          if(extra){await keypad.waitFor();await pin('2580');await gone()}
+          const top=await p.evaluate(()=>scrollY);await p.waitForTimeout(600)
+          ok(name+' '+id+' slider sends once',(await p.evaluate(()=>window.sent.length))===1,JSON.stringify(await p.evaluate(()=>window.sent)))
+          ok(name+' '+id+' slider keeps focus',await p.evaluate(id=>document.activeElement?.closest('[data-door]')?.dataset.door===id&&document.activeElement.type==='range',id),await focus())
+          ok(name+' '+id+' page does not jump',Math.abs(await p.evaluate(()=>scrollY)-top)<2)
+        }
+        if(!touch){
+          const s=p.locator('[data-door=lamp] input[type=range]');await p.evaluate(()=>{window.sent.length=0});const b=await s.boundingBox()
+          await p.mouse.move(b.x+b.width*.3,b.y+b.height/2);await p.mouse.down();for(const f of [.4,.5,.6,.7])await p.mouse.move(b.x+b.width*f,b.y+b.height/2);await p.mouse.up();await p.waitForTimeout(500)
+          ok(name+' one drag sends once',(await p.evaluate(()=>window.sent.length))===1)
+        }
+        await press(p.locator('[data-door=back]').getByRole('button',{name:'Unlock door, Back door',exact:true}));await keypad.waitFor();ok(name+' next request opens',true);await p.keyboard.press('Escape');await gone()
         // One drag, one value.
         await p.evaluate(()=>{window.sent.length=0})
         const range=p.locator('[data-door=level] input');for(const v of ['62','47','29','12'])await range.fill(v)

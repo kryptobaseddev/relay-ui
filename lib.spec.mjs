@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup as html} from 'react-dom/server'
-import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
+import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
 import * as contract from '@kryptobaseddev/relay-ui/contract'
 import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
 
@@ -42,6 +42,15 @@ for(const step of [.001,.125,.1]){
 }
 validate({...lookup.thermal,fields:{...lookup.thermal.fields,history:{initial:[1],help:'',unit:'°C'}}},{...seed.thermal,history:[-18,4]})
 assert.throws(()=>validate(cpu,{...seed.cpu,cores:[-1]}))
+assert.equal(nextStep({min:0,max:1,step:.3},.9,1),.9)
+assert.equal(nearestStep({min:0,max:40,step:.125},20.13),20.125)
+assert.equal(nearestStep({min:0,max:1,step:.3},1),.9)
+{ // A light that is off at 0 can be switched on, also through the wire format.
+  const on=reduce(light,{...seed.light,on:false,brightness:0},'setPower',{on:true})
+  assert.ok(on.on&&on.brightness>0)
+}
+assert.ok(!/\d\.\d{3,}/.test(draw(thermostat).match(/<svg viewBox="0 0 180.*?<\/svg>/s)[0]),'server and browser must draw the same dial')
+assert.ok((draw(lookup.motion,{...seed.motion,events:Array(60).fill(1)}).match(/ events"/g)??[]).length<=48)
 for(const key of ['constructor','__proto__','nope'])assert.throws(()=>reduce(key,{},'a',{}),/Unknown card/)
 assert.ok(!draw(lookup.solar,{...seed.solar,hourly:Array(24).fill(1)}).includes('27:00'))
 assert.ok(draw(cpu,{...seed.cpu,cores:Array(1000).fill(9)}).includes('1000 values'))

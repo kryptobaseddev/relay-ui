@@ -24,7 +24,7 @@ import { RelayRoot, PinHost, ConnectedCard, lookup } from '@kryptobaseddev/relay
 </RelayRoot>
 ```
 
-- Put every card inside `RelayRoot`. Mount exactly one `PinHost` in the whole app; without it, every PIN request is refused.
+- Put every card inside `RelayRoot`. Mount exactly one `PinHost` in the whole app; without it, every PIN request is refused. Outside `RelayRoot`, give it the theme: `<PinHost theme="light" />`.
 - Put only Relay parts inside it, because plain buttons and headings in there take Relay's look.
 - Every style is limited to `.relay` and every token starts with `--relay-`. The full list is at the top of `src/base.css`.
 - `@kryptobaseddev/relay-ui/contract` has the card list, `validate` and `reduce` without any React code. Use it on the server to check the same rules.

@@ -1,6 +1,6 @@
 import {useState, useEffect, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Icon'
-import {Dial,Line,Bars,Pill,Meter,round,avg,end,sum} from './Visuals'
+import {Dial,Line,Bars,grouped,Pill,Meter,round,avg,end,sum} from './Visuals'
 import {layoutOf,nextStep,quality,type Spec,type Size} from './catalog'
 import type {State} from './transport'
 
@@ -35,7 +35,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
  const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><button type="button" key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
  const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
- const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',n(k)<=(c.fields[k].min??-Infinity))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',n(k)>=(c.fields[k].max??Infinity))}</div>
+ const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',nextStep(c.fields[k],n(k),-1)>=n(k))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',nextStep(c.fields[k],n(k),1)<=n(k))}</div>
  const transport=(k:string)=>(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
  const art=(key:string,icon:string)=>artwork&&Object.hasOwn(artwork,key)?<img alt="" src={artwork[key]}/>:<span className="art"><Icon name={icon} size={24}/></span>
  const toggleState=s.on?'On':'Off'
@@ -218,7 +218,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
  }
  case 'motion':{
    glance=metric(s.detected?'Motion':'Clear')
-   main=<>{glance}<div className="cells">{arr('events').map((v,i)=><i key={i} style={{background:'var(--relay-accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>{full&&<small>Last movement · {s.last}</small>}</>
+   main=<>{glance}<div className={'cells'+(arr('events').length>16?' many':'')}>{grouped(arr('events')).map((v,i)=><i key={i} style={{background:'var(--relay-accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>{full&&<small>Last movement · {s.last}</small>}</>
    extra=detail('Last hour · 5 min each',s.battery+'% battery')
    break
  }

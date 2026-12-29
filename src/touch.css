@@ -17,5 +17,6 @@
  .card .range::-moz-range-thumb{width:28px;height:28px}
 }
 .card .feedFoot>div.row{gap:12px}
+.card .cells.many{gap:1px}
 .card .bars.many{gap:1px;margin-bottom:4px}
 .card .bars.many i{min-width:0;border-radius:2px 2px 0 0}

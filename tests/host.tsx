@@ -1,18 +1,19 @@
 // A stand-in host app. It has its own tokens and tag styles with the same names Relay once used.
 import {createRoot} from 'react-dom/client'
 import {useState} from 'react'
-import {RelayRoot,HubCard,ConnectedCard,PinHost,HttpGatewayAccess,gatewayPrompt,requestPin,cards,lookup,seed,reduce,type GatewayAccess,type Size,type State,type Spec} from '@kryptobaseddev/relay-ui'
+import {RelayRoot,HubCard,ConnectedCard,PinHost,HttpGatewayAccess,gatewayPrompt,requestPin,enrollPin,cards,lookup,seed,reduce,type GatewayAccess,type Size,type State,type Spec} from '@kryptobaseddev/relay-ui'
 import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
 const query=new URLSearchParams(location.search),size=(query.get('size')??'Medium') as Size
 const sent:unknown[]=[]
-Object.assign(window,{sent,log:[] as string[]})
+Object.assign(window,{sent,requestPin,enrollPin,lockSeed:seed.lock,log:[] as string[]})
 const drives:Spec={...lookup.raid,id:'big-nas',layout:'raid',label:'Big NAS'}
 const cores:Spec={...lookup.cpu,id:'cores',layout:'cpu',label:'Big server'}
 const porch:Spec={...lookup.camera,id:'porch',label:'Porch',render:({state})=>({glance:'',main:<p>SECRET {String(state.resolution)}</p>})}
 const level:Spec={...lookup.slider,id:'level',label:'Level',fields:{value:{initial:50,help:'Level',min:0,max:100,step:1,write:'setValue'}},
   render:({state,set})=>({glance:'',main:<input aria-label="Level" type="range" value={Number(state.value)} onChange={e=>set('value',Number(e.target.value))}/>})}
-const specs:Record<string,Spec>={front:{...lookup.lock,label:'Front door'},back:{...lookup.lock,label:'Back door'},slow:{...lookup.lock,label:'Slow door'},porch,level,'big-nas':drives,cores}
-const states:Record<string,State>={front:seed.lock,back:seed.lock,slow:seed.lock,porch:seed.camera,level:{value:50},'big-nas':{...seed.raid,health:Array(12).fill(97),temps:Array(12).fill(33)},cores:{...seed.cpu,cores:Array(64).fill(20)}}
+const lamp:Spec={...lookup.light,id:'lamp',layout:'light',label:'Lamp'}
+const specs:Record<string,Spec>={lamp,safe:lamp,front:{...lookup.lock,label:'Front door'},back:{...lookup.lock,label:'Back door'},slow:{...lookup.lock,label:'Slow door'},porch,level,'big-nas':drives,cores}
+const states:Record<string,State>={lamp:{...seed.light,on:false,brightness:0},safe:seed.light,front:seed.lock,back:seed.lock,slow:seed.lock,porch:seed.camera,level:{value:50},'big-nas':{...seed.raid,health:Array(12).fill(97),temps:Array(12).fill(33)},cores:{...seed.cpu,cores:Array(64).fill(20)}}
 class Bus extends MemoryTransport{
   override async send(...a:Parameters<MemoryTransport['send']>){sent.push([a[0],a[1].args]);return super.send(...a)}
   override subscribe(...a:Parameters<MemoryTransport['subscribe']>){(window as any).log.push('subscribe '+a[0]);return super.subscribe(...a)}
@@ -21,22 +22,24 @@ const bus=new Bus(states,(id,s,a,x)=>reduce(specs[id],s,a,x))
 const sam={id:'1',name:'Sam',length:4 as const}
 const verify=async(_:string,pin:string)=>pin==='2580'?{ok:true,message:'',remaining:3,lockedUntil:0}:{ok:false,message:'',remaining:2,lockedUntil:0}
 const access:GatewayAccess={
-  async send(id,command,signal){return await requestPin({title:command.args.locked?'Lock door':'Unlock door',subject:specs[id].label,signal,profiles:[sam],verify})?bus.send(id,command,signal):null},
+  async send(id,command,signal){return await requestPin({title:'locked' in command.args?command.args.locked?'Lock door':'Unlock door':'Change lamp',subject:specs[id].label,signal,profiles:[sam],verify})?bus.send(id,command,signal):null},
   async openView(id,signal){return await requestPin({title:'Open view',subject:specs[id].label,signal,profiles:[sam],verify})?bus.read(id,signal):null}
 }
 // The real client against a server that the test controls.
 const http=new HttpGatewayAccess('https://hub.test/api',gatewayPrompt(()=>[sam],()=>'Unlock slow door'))
 function Try({spec}:{spec:Spec}){
   const [state,set]=useState<State>(seed[spec.id]),[error,fail]=useState('')
-  return <div data-cell={spec.id} data-error={error}><HubCard spec={spec} size={size} state={state} send={(a,x)=>{try{set(reduce(spec,state,a,x))}catch(e){fail(String(e))}}}/></div>
+  if(spec.id==='lock')Object.assign(window,{setLock:(locked:boolean)=>set(old=>({...old,locked}))})
+  return <div data-cell={spec.id} data-error={error}><HubCard inspect={spec.id==='camera'?()=>{}:undefined} spec={spec} size={size} state={state} send={(a,x)=>{try{set(reduce(spec,state,a,x))}catch(e){fail(String(e))}}}/></div>
 }
 function App(){return <>
   <h1 id="host-h1">Host title</h1><button id="host-button">Host button</button><small id="host-small">Host note</small>
   <RelayRoot theme={query.get('theme')==='light'?'light':'dark'}><div id="grid">
     {(['front','back','slow','porch'] as const).map(id=><div key={id} data-door={id}><ConnectedCard spec={specs[id]} entityId={id} transport={bus} access={id==='slow'?http:access} secure size={size}/></div>)}
-    {['level','big-nas','cores'].map(id=><div key={id} data-door={id}><ConnectedCard spec={specs[id]} entityId={id} transport={bus} size={size}/></div>)}
+    {['lamp','level','big-nas','cores'].map(id=><div key={id} data-door={id}><ConnectedCard spec={specs[id]} entityId={id} transport={bus} size={size}/></div>)}
+    <div data-door="safe"><ConnectedCard spec={lamp} entityId="safe" transport={bus} access={access} secure size={size}/></div>
     {cards.map(c=><Try key={c.id} spec={c}/>)}
   </div></RelayRoot>
   {/* Outside RelayRoot on purpose: the keypad must still look right. */}
-  <PinHost/></>}
+  <PinHost theme={query.get('theme')==='light'?'light':'dark'}/></>}
 createRoot(document.getElementById('root')!).render(<App/>)

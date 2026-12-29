@@ -245,9 +245,16 @@ export function settles(c:Spec,action:string){
 const clean=(n:number)=>Number(n.toFixed(6))
 /** The next allowed value above (1) or below (-1), also from a reading between two steps. */
 export function nextStep(f:Field,value:number,direction:1|-1){
- const step=f.step||1,from=f.min??0,at=(value-from)/step
- const to=direction>0?Math.floor(at+1e-6)+1:Math.ceil(at-1e-6)-1
- return clean(Math.min(f.max??Infinity,Math.max(f.min??-Infinity,from+to*step)))
+ const at=(value-(f.min??0))/(f.step||1)
+ return stepAt(f,direction>0?Math.floor(at+1e-6)+1:Math.ceil(at-1e-6)-1)
+}
+/** The allowed value closest to a position, for a drag. */
+export const nearestStep=(f:Pick<Field,'min'|'max'|'step'>,value:number)=>stepAt(f,Math.round((value-(f.min??0))/(f.step||1)))
+function stepAt(f:Pick<Field,'min'|'max'|'step'>,count:number){
+ const step=f.step||1,from=f.min??0
+ // The highest step can lie below a maximum that is not a step itself.
+ const last=f.max===undefined?Infinity:Math.floor((f.max-from)/step+1e-6)
+ return clean(from+Math.min(last,f.min===undefined?count:Math.max(0,count))*step)
 }
 const onStep=(f:Field,v:number)=>!f.step||Math.abs((v-(f.min??0))/f.step-Math.round((v-(f.min??0))/f.step))<1e-6
 export function validate(c:Spec,s:State){
@@ -291,6 +298,8 @@ export function reduce(card:string|Spec,state:State,action:string,args:State){
  if(id==='player'&&next.elapsed===end)next.playing=false
  if(['download','backup'].includes(id)&&next.running&&state.progress===100)next.progress=0
  if(id==='light'&&key!=='on')next.on=true
+ // Some lights report brightness 0 while off. On needs a visible level.
+ if(id==='light'&&next.on&&next.brightness===0)next.brightness=c.fields.brightness.min||c.fields.brightness.step||1
  if(id==='volume'&&key==='volume')next.muted=false
  return validate(c,next)
 }
