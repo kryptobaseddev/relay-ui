@@ -1,0 +1,100 @@
+// Checks the files a host installs, in plain Node with no browser, the way a server renders them.
+import assert from 'node:assert/strict'
+import {readFileSync,readdirSync} from 'node:fs'
+import {createElement as h} from 'react'
+import {renderToStaticMarkup as html} from 'react-dom/server'
+import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
+import * as contract from '@kryptobaseddev/relay-ui/contract'
+import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
+
+assert.equal(typeof document,'undefined')
+assert.equal(contract.TransportError,TransportError,'one error class across entries')
+const draw=(spec,state=seed[spec.id],size='Large',more={})=>html(h(RelayRoot,null,h(HubCard,{spec,state:validate(spec,state),size,send(){},...more}),h(PinHost)))
+for(const c of cards)for(const s of sizes)assert.ok(!draw(c,undefined,s).includes('data:image'),c.id+' ships a sample picture')
+
+// Real homes: any number of drives, ports and cores, and exact sensor readings.
+const {raid,switch:net,cpu,volumes,traffic,thermostat,storage,light,player,request}=lookup
+for(const n of [1,2,12,48]){
+  const list=v=>Array(n).fill(v)
+  assert.ok(draw(raid,{...seed.raid,health:list(97),temps:list(34)}).includes('Healthy'))
+  assert.ok(draw(net,{...seed.switch,ports:list(1000)}).includes(n+' / '+n+' active'))
+  assert.ok(!draw(cpu,{...seed.cpu,cores:list(12)}).includes('NaN'))
+  assert.ok(!draw(traffic,{...seed.traffic,down:list(5),up:list(3)}).match(/NaN|Infinity/))
+}
+assert.ok(draw(volumes,{...seed.volumes,usage:[1,2,3,4]}).includes('Volume 4'))
+assert.throws(()=>validate(raid,{...seed.raid,health:[97,97],temps:[34]}))
+assert.throws(()=>validate(raid,{...seed.raid,health:[],temps:[]}))
+validate(thermostat,{...seed.thermostat,current:71.337})
+validate(thermostat,{...seed.thermostat,target:71.6})
+validate(player,{...seed.player,elapsed:83.4})
+validate(light,{...seed.light,on:false,brightness:0})
+assert.throws(()=>validate(light,{...seed.light,on:true,brightness:0}))
+assert.throws(()=>reduce(thermostat,seed.thermostat,'setTarget',{target:71.6}),'a value someone sets must land on a step')
+assert.ok(draw(player,{...seed.player,elapsed:83.4}).includes('1:23'))
+assert.equal(nextStep(thermostat.fields.target,71.6,1),72)
+assert.equal(nextStep(thermostat.fields.target,71.6,-1),71)
+assert.equal(nextStep(thermostat.fields.target,86,1),86)
+for(const step of [.001,.125,.1]){
+  const f={initial:0,help:'',min:0,max:1,step,write:'setX'},one={...lookup.counter,id:'x',layout:'counter',fields:{...lookup.counter.fields,value:f}}
+  let state={...seed.counter,value:0}
+  for(let i=0;i<7;i++)state=reduce(one,state,'setX',{value:nextStep(f,state.value,1)})
+  assert.ok(Math.abs(state.value-7*step)<1e-9)
+}
+validate({...lookup.thermal,fields:{...lookup.thermal.fields,history:{initial:[1],help:'',unit:'°C'}}},{...seed.thermal,history:[-18,4]})
+assert.throws(()=>validate(cpu,{...seed.cpu,cores:[-1]}))
+assert.equal(nextStep({min:0,max:1,step:.3},.9,1),.9)
+assert.equal(nearestStep({min:0,max:40,step:.125},20.13),20.125)
+assert.equal(nearestStep({min:0,max:1,step:.3},1),.9)
+{ // A light that is off at 0 can be switched on, also through the wire format.
+  const on=reduce(light,{...seed.light,on:false,brightness:0},'setPower',{on:true})
+  assert.ok(on.on&&on.brightness>0)
+}
+assert.ok(!/\d\.\d{3,}/.test(draw(thermostat).match(/<svg viewBox="0 0 180.*?<\/svg>/s)[0]),'server and browser must draw the same dial')
+assert.ok((draw(lookup.motion,{...seed.motion,events:Array(60).fill(1)}).match(/ events"/g)??[]).length<=48)
+for(const key of ['constructor','__proto__','nope'])assert.throws(()=>reduce(key,{},'a',{}),/Unknown card/)
+assert.ok(!draw(lookup.solar,{...seed.solar,hourly:Array(24).fill(1)}).includes('27:00'))
+assert.ok(draw(cpu,{...seed.cpu,cores:Array(1000).fill(9)}).includes('1000 values'))
+for(const id of ['scenes','alarm','slider'])draw({...lookup[id],id:'bare',layout:id,fields:Object.fromEntries(Object.entries(lookup[id].fields).map(([k,{options,unit,labels,...f}])=>[k,f]))},seed[id])
+assert.throws(()=>validate(storage,{...seed.storage,media:99}))
+
+// A host can bring its own cards.
+const backup={...storage,id:'nas-backup',title:'Backup NAS',label:'Backup NAS',layout:'storage'}
+assert.ok(draw(backup,seed.storage).includes('data-card="nas-backup"')&&draw(backup,seed.storage).includes('Backups'))
+const lamp={...light,id:'desk-lamp',layout:'light'}
+assert.equal(reduce(lamp,{...seed.light,on:false},'setBrightness',{brightness:30}).on,true)
+assert.throws(()=>validate(lamp,{...seed.light,color:'red'}),'layout rules follow the card')
+const own={...light,id:'mine',render:({state,size})=>({glance:size,main:h('em',null,'Level '+state.brightness)})}
+assert.ok(draw(own,seed.light).includes('<em>Level 80</em>'))
+const celsius={...thermostat,id:'c',layout:'thermostat',fields:{...thermostat.fields,target:{...thermostat.fields.target,initial:20,unit:'°C',min:10,max:30,step:.5},current:{...thermostat.fields.current,unit:'°C'}}}
+const cold=draw(celsius,{...seed.thermostat,target:20.5,current:19.8})
+assert.ok(cold.includes('aria-valuemax="30"')&&cold.includes('20.5 °C')&&!cold.includes('°F'))
+const queue={...player,id:'q',layout:'player',fields:{...player.fields,track:{...player.fields.track,options:['A','B','C'],labels:['X','Y','Z']},elapsed:{...player.fields.elapsed,max:600}}}
+assert.ok(draw(queue,{...seed.player,track:'B',elapsed:599}).includes('10:00'))
+assert.ok(draw(request,undefined,'Large',{artwork:{'Beyond Orion':'/poster.webp'}}).includes('src="/poster.webp"'))
+const bus=new MemoryTransport({'nas-backup':seed.storage},(id,s,a,x)=>reduce(backup,s,a,x))
+assert.equal(bus.peek('nas-backup').state.media,seed.storage.media)
+
+// Own cards are protected too, and hidden until opened unless the host says otherwise.
+assert.ok(protectsView({...lookup.camera,id:'porch'}))
+assert.ok(protectsView({...lookup.camera,id:'porch',layout:'camera'}))
+assert.ok(protectsView(own)&&!protectsView({...own,protectView:false})&&protectsView({...light,protectView:true}))
+assert.ok(settles({...own,fields:{level:{initial:1,help:'',min:0,max:9,step:1,write:'setValue'}}},'setValue')&&!settles(light,'setPower'))
+assert.ok(!html(h(HubCard,{spec:light,state:seed.light,size:'Large',send(){}})).match(/<button(?! type)/))
+
+assert.ok(!draw(lookup.camera).includes('LIVE'),'no picture, no LIVE')
+assert.ok(draw(lookup.camera,{...seed.camera,frame:'/porch.jpg'}).includes('LIVE'))
+
+// A PIN never travels over plain HTTP, except to this computer.
+const ask=async()=>false
+for(const url of ['https://hub.example/api','http://localhost:3000/api','http://127.0.0.1/api'])new HttpGatewayAccess(url,ask)
+for(const url of ['http://hub.example/api','http://192.0.2.4/api','http://localhost.example/api','https://a:b@hub.example/'])assert.throws(()=>new HttpGatewayAccess(url,ask))
+
+// Styles stay inside .relay and use only their own tokens.
+const css=readFileSync('dist/lib/styles.css','utf8')
+const rules=css.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^}]*\})*\}/g,'').replace(/@(?:media|container)[^{]+\{/g,'')
+for(const [,sel] of rules.matchAll(/([^{}]+)\{[^{}]*\}/g))assert.ok(sel.includes('.relay'),'unscoped rule: '+sel)
+for(const [name] of css.matchAll(/--[a-zA-Z][\w-]*/g))assert.ok(name.startsWith('--relay-'),'unprefixed token '+name)
+for(const [,name] of css.matchAll(/@keyframes ([\w-]+)/g))assert.ok(name.startsWith('relay-'))
+const code=readdirSync('dist/lib').filter(f=>f.endsWith('.js')).map(f=>readFileSync('dist/lib/'+f,'utf8')).join('\n')
+assert.ok(!/PinVault|demo:porch'|data:image|setInterval\(\(\)=>\{\s*const p/.test(code),'demo code in the library')
+console.log('Library checks passed: server rendering, flexible lists, own cards, scoped styles, safe PIN address. '+Math.round(code.length/1024)+' KB of code, '+Math.round(css.length/1024)+' KB of styles.')

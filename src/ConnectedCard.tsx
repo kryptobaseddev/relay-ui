@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GatewayAccess } from './GatewayAccess'
 import { HubCard } from './Card'
-import { commands, reduce, validate, type Size, type Spec } from './catalog'
+import { layoutOf, protectsView, reduce, settles, validate, type Size, type Spec } from './catalog'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
 
 export type ConnectedCardProps = {
@@ -13,6 +13,7 @@ export type ConnectedCardProps = {
   size: Size
   wire?: boolean
   inspect?: () => void
+  artwork?: Record<string, string>
 }
 
 type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access'>
@@ -30,8 +31,7 @@ type View = {
   send: (action: string, args: State) => void
 }
 
-// Continuous controls stage one unsent value. A newer interaction replaces it.
-const continuous = new Set(['setBrightness', 'setColor', 'setTemperature', 'setVolume', 'setPosition', 'seek', 'setTarget'])
+const useBrowserLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 function connect(source: Source, render: (view: View) => void) {
   const { transport, entityId, spec, secure, access } = source
@@ -43,7 +43,7 @@ function connect(source: Source, render: (view: View) => void) {
   let preview: State | undefined
   let saving = false
   let pending: AbortController | undefined
-  const gated = secure && (spec.id === 'camera' || commands(spec).length === 0)
+  const gated = secure && protectsView(spec)
   const doc = typeof document === 'undefined' ? undefined : document
   let opening: AbortController | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
@@ -126,9 +126,10 @@ function connect(source: Source, render: (view: View) => void) {
         if (snapshot !== current) return fail(new TransportError(409, 'Stale view'))
         try {
           // The catalog reducer checks the allowed action, arguments and resulting state.
-          const next = reduce(spec.id, snapshot.state, action, args)
+          const next = reduce(spec, snapshot.state, action, args)
           clearTimeout(timer)
-          if (continuous.has(action)) {
+          // A newer movement replaces the value that was not sent yet.
+          if (settles(spec, action)) {
             preview = next
             display()
             timer = setTimeout(() => void commit(snapshot, action, args), 250)
@@ -209,33 +210,57 @@ function connect(source: Source, render: (view: View) => void) {
 }
 
 /** Bind one catalog card to a device. Keep the transport and spec stable across renders. */
-export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, secure, access }: ConnectedCardProps) {
+export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access }: ConnectedCardProps) {
   const [attempt, retry] = useState(0)
   const source = useMemo(() => ({ transport, entityId, spec, secure, access }), [transport, entityId, spec, secure, access, attempt])
   const [view, setView] = useState<View>()
   useEffect(() => connect(source, setView), [source])
+
+  // Saving makes the card inert, which drops keyboard focus. Give it back to the same control.
+  const root = useRef<HTMLDivElement>(null)
+  const held = useRef(-1)
+  const wasWorking = useRef(false)
+  const pressed = useRef<Element | null>(null)
+  const working = !!view?.saving || !!view?.gate?.opening
+  const controls = () => [...(root.current?.querySelectorAll<HTMLElement>('button,input,select,[tabindex]') ?? [])]
+  useBrowserLayoutEffect(() => {
+    // A preview comes first. Wait until saving has started and ended.
+    if (working) { wasWorking.current = true; return }
+    if (!wasWorking.current) return
+    wasWorking.current = false
+    if (held.current < 0) return
+    const list = controls(), target = list[held.current] ?? list[0]
+    held.current = -1
+    if (!document.activeElement || document.activeElement === document.body) target?.focus({ preventScroll: true })
+  })
+  // Safari does not focus a button that is pressed, so note the pressed control as well.
+  const note = (e: { target: EventTarget }) => { pressed.current = (e.target as Element).closest('button,input,select,[tabindex]') }
+  const remember = () => {
+    const list = controls(), at = list.indexOf(document.activeElement as HTMLElement)
+    held.current = at < 0 ? list.indexOf(pressed.current as HTMLElement) : at
+  }
 
   if (view?.source !== source || (!view.snapshot && !view.error && !view.gate)) {
     return <div role="status">Loading {spec.label}…</div>
   }
   const { snapshot, preview, saving, error, send, gate } = view
   if (gate && !snapshot) {
-    return <article className={'card ' + size} aria-label={spec.label + ' protected'} aria-busy={gate.opening}>
+    return <div ref={root} onClickCapture={note}><article className={'card ' + size} aria-label={spec.label + ' protected'} aria-busy={gate.opening}>
       <strong>{spec.label}</strong>
       {gate.unlock
-        ? <button type="button" className="btn" disabled={gate.opening} onClick={gate.unlock}>
+        ? <button type="button" className="btn" aria-label={'Unlock view, ' + spec.label} disabled={gate.opening} onClick={() => { remember(); void gate.unlock?.() }}>
             {gate.opening ? 'Authorizing…' : 'Unlock view'}
           </button>
         : <span role="status">Protected view unavailable.</span>}
-    </article>
+    </article></div>
   }
   // A confirmation belongs to one specific revision. Reset it if the device changes.
-  const resetOnUpdate = spec.id === 'lock' || spec.id === 'alarm' || spec.id === 'number'
-  return <div aria-busy={saving}>
+  const resetOnUpdate = ['lock', 'alarm', 'number'].includes(layoutOf(spec))
+  return <div ref={root} onClickCapture={note} aria-busy={saving}>
     {snapshot && <div inert={saving || !!error || (secure && !access)}>
       <HubCard pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
-        send={send} wire={wire} inspect={gate ? undefined : inspect} />
+        send={(action, args) => { remember(); send(action, args) }} wire={wire} artwork={artwork} inspect={gate ? undefined : inspect} />
     </div>}
     {gate && <div className="spread">
       <small>Private snapshot · 60 seconds</small>

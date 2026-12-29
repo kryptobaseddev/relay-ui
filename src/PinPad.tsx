@@ -1,5 +1,6 @@
-import {useEffect, useRef, useState, useSyncExternalStore} from 'react'
+import {useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react'
 import {Icon} from './Icon'
+import {InsideRelay,RelayRoot} from './RelayRoot'
 import type {GatewayAsk} from './GatewayAccess'
 import type {Command} from './transport'
 
@@ -17,10 +18,12 @@ type VerifyOptions = {
 }
 type SetupOptions = {
   title:string; subject:string; name?:string; length?:PinDigits
+  /** One line of advice under the PIN length. */
+  note?:string
   create:(name:string,first:string,repeat:string)=>Promise<string>
 }
 type Options = VerifyOptions | SetupOptions
-type Prompt = {options:Options; key:number; finish:(id:string|null)=>void}
+type Prompt = {options:Options; key:number; finish:(id:string|null|Promise<string|null>)=>void}
 
 const listeners = new Set<()=>void>()
 let active:Prompt|null=null
@@ -31,11 +34,12 @@ const subscribe=(fn:()=>void)=>{ listeners.add(fn);return ()=>{listeners.delete(
 /** One modal per app. A concurrent or cancelled request never authorizes another action. */
 function present(options:Options):Promise<string|null> {
   const signal='signal' in options ? options.signal : undefined
+  if(!listeners.size)console.error('Relay: no PinHost is mounted, so this request was refused.')
   if(active||!listeners.size||signal?.aborted||('profiles' in options&&!options.profiles.length))return Promise.resolve(null)
   return new Promise(resolve=>{
     const key=++count
     const abort=()=>finish(null)
-    function finish(id:string|null){
+    function finish(id:string|null|Promise<string|null>){
       if(active?.key!==key)return
       signal?.removeEventListener('abort',abort)
       active=null
@@ -59,10 +63,14 @@ export function gatewayPrompt(
     return (await requestPin({title:describe(entityId,command),subject:entityId,profiles:listProfiles(),verify,signal})) !== null
   }
 }
-export function PinHost(){
+/** Mount one per app. Set the theme when it stands outside RelayRoot. */
+export function PinHost({theme}:{theme?:'dark'|'light'}={}){
   const prompt=useSyncExternalStore(subscribe,()=>active,()=>null)
   useEffect(()=>()=>{active?.finish(null)},[])
-  return prompt?<Pad key={prompt.key} prompt={prompt}/>:null
+  const inside=useContext(InsideRelay)
+  if(!prompt)return null
+  const pad=<Pad key={prompt.key} prompt={prompt}/>
+  return inside?pad:<RelayRoot theme={theme}>{pad}</RelayRoot>
 }
 export function timeLeft(seconds:number){
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
@@ -86,6 +94,9 @@ function Pad({prompt}:{prompt:Prompt}){
   const prior=useRef('')
   const ref=useRef<HTMLDialogElement>(null)
   const sending=useRef(false)
+  // A new PIN that is already on its way cannot be called back, so closing still reports it.
+  const creating=useRef<Promise<string|null>|null>(null)
+  const leave=()=>finish(creating.current)
   const user=users[index]
   const size=user?.length??digits
   const until=user?.lockedUntil??0
@@ -96,7 +107,8 @@ function Pad({prompt}:{prompt:Prompt}){
   const profile=stage==='profile'
   const blocked=busy||locked||ok
 
-  useEffect(()=>{
+  // A layout effect, so the browser can hand focus back before the dialog leaves the page.
+  useLayoutEffect(()=>{
     const el=ref.current!, old=document.body.style.overflow
     el.showModal()
     document.body.style.overflow='hidden'
@@ -155,12 +167,15 @@ function Pad({prompt}:{prompt:Prompt}){
         }
         id=user.id
       }else{
-        id=await setup!.create(name.trim(),prior.current,value)
+        const saving=setup!.create(name.trim(),prior.current,value)
+        creating.current=saving.catch(()=>null)
+        id=await saving
         prior.current=''
       }
       accepted(true);setValue('')
       window.setTimeout(()=>finish(id),310)
     }catch(e){
+      creating.current=null
       if(setup){
         prior.current='';step('profile');reject(e instanceof Error?e.message:'Could not save this profile.')
       }else reject('Unable to verify. Check the connection.')
@@ -173,19 +188,22 @@ function Pad({prompt}:{prompt:Prompt}){
   const initialHelp=available==null?'Enter your '+size+'-digit PIN'
     :available+(available===1?' attempt available':' attempts available')
   return <dialog ref={ref} aria-label={title} className={'pin-dialog '+(profile?'is-profile':'')+(locked?' is-locked':'')+(ok?' is-good':'')}
-    onCancel={e=>{e.preventDefault();if(!busy&&!ok)finish(null)}}
+    onCancel={e=>{e.preventDefault();leave()}}
+    // A browser may close the dialog by itself. That always means no.
+    onClose={()=>{if(!ref.current?.open)leave()}}
     onKeyDown={e=>{
       e.stopPropagation()
       if(profile||e.ctrlKey||e.metaKey||e.altKey)return
       if(/^[0-9]$/.test(e.key)){e.preventDefault();if(!e.repeat)digit(e.key)}
       if(e.key==='Backspace'){e.preventDefault();erase()}
       if(e.key==='Delete'){e.preventDefault();reset()}
-      if(e.key==='Enter'&&(!(e.target instanceof HTMLButtonElement)||e.target.classList.contains('digit'))&&!(e.target instanceof HTMLSelectElement)){
+      // Enter on a focused digit types it until the PIN is complete.
+      if(e.key==='Enter'&&(!(e.target instanceof HTMLButtonElement)||(e.target.classList.contains('digit')&&value.length===size))&&!(e.target instanceof HTMLSelectElement)){
         e.preventDefault();if(!e.repeat)void submit()
       }
     }}>
    <div className="pin-pane">
-    <button className="ib pin-close" disabled={busy||ok} onClick={()=>finish(null)} aria-label="Cancel PIN entry"><Icon name="close" size={18}/></button>
+    <button type="button" className="ib pin-close" onClick={leave} aria-label="Cancel PIN entry"><Icon name="close" size={18}/></button>
     <div className="pin-intro">
      <div className="pin-symbol"><Icon name={icon} size={24}/></div>
      <h2>{title}</h2>
@@ -200,7 +218,7 @@ function Pad({prompt}:{prompt:Prompt}){
        <span className="truncate">{user?.name??name}</span>{challenge?.ownerOnly&&<small>Owner</small>}</span>}
       <div className={'pin-dots'+(error?' failed':'')} key={pulse} role="img" aria-label={value.length+' of '+size+' digits entered'}>
        {Array.from({length:size},(_,i)=><span key={i} className={i<value.length||ok?'filled':''}/>)}
-       <button className="ib" aria-label="Delete last digit" title="Backspace" onClick={erase} disabled={!value||blocked}>
+       <button type="button" className="ib" aria-label="Delete last digit" title="Backspace" onClick={erase} disabled={!value||blocked}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 5h12q2 0 2 2v10q0 2-2 2H8l-6-7zM11 9l6 6m0-6-6 6"/></svg>
        </button>
       </div>
@@ -213,14 +231,14 @@ function Pad({prompt}:{prompt:Prompt}){
     {profile?<form className="pin-setup" onSubmit={e=>{e.preventDefault();begin()}}>
      <label>Profile name<input placeholder="Name" autoComplete="off" aria-label="Profile name" readOnly={!!setup?.name} value={name} maxLength={48} onChange={e=>rename(e.target.value)}/></label>
      <label>PIN length</label><div className="segment">{([4,6,8] as const).map(d=><button type="button" key={d} aria-pressed={digits===d} onClick={()=>length(d)}>{d} digits</button>)}</div>
-     <p>Use a sample PIN. Profiles and codes clear when you reload this demo.</p>
+     {setup?.note&&<p>{setup.note}</p>}
      {error&&<div role="alert" className="pin-error">{error}</div>}
-     <button className="btn primary" disabled={!name.trim()}>Continue</button>
+     <button type="submit" className="btn primary" disabled={!name.trim()}>Continue</button>
     </form>:<div className="pin-grid">
       {['1','2','3','4','5','6','7','8','9','reset','0','check'].map(k=>
-        k==='reset'?<button key={k} className="pin-reset" disabled={blocked} onClick={reset} aria-label="Reset"><Icon name="refresh" size={17}/>Reset</button>:
-        k==='check'?<button key={k} className="pin-check" disabled={blocked||value.length!==size} onClick={submit} aria-label="Check PIN" title="Check PIN"><Icon name="check" size={26} strokeWidth={2.5}/></button>:
-        <button className="digit" key={k} disabled={blocked} onClick={()=>digit(k)}>{k}</button>)}
+        k==='reset'?<button type="button" key={k} className="pin-reset" disabled={blocked} onClick={reset} aria-label="Reset"><Icon name="refresh" size={17}/>Reset</button>:
+        k==='check'?<button type="button" key={k} className="pin-check" disabled={blocked||value.length!==size} onClick={submit} aria-label="Check PIN" title="Check PIN"><Icon name="check" size={26} strokeWidth={2.5}/></button>:
+        <button type="button" className="digit" key={k} disabled={blocked} onClick={()=>digit(k)}>{k}</button>)}
      </div>}
    </div>
   </dialog>

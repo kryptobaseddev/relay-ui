@@ -1,0 +1,22 @@
+
+/* Pictures the host did not supply. */
+.card .album .art{width:62px;height:62px;border-radius:9px;display:grid;place-items:center;flex:none;background:var(--relay-tone);color:var(--relay-tint)}
+.card.request .album .art{width:50px;height:73px;border-radius:6px}
+.card.Compact .album .art{width:50px;height:50px}
+/* Long lists wrap and scroll inside the card. */
+.card .ports.many{flex-wrap:wrap;overflow:auto;min-height:0;scrollbar-width:thin}
+.card .ports.many button{flex:1 0 44px}
+.pin-dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+/* Fingers get 44 px. The look stays the same, only the area that reacts grows. */
+@media(pointer:coarse){
+ .card .ib,.card .switch,.card .btn,.card .segment button,.card .swatches button{position:relative}
+ .card .ib::after,.card .switch::after,.card .btn::after,.card .segment button::after,.card .swatches button::after{content:"";position:absolute;inset:-6px 0}
+ .card .ib::after{inset:-6px}
+ .card .switch::after{inset:-10px -4px}
+ .card .range::-webkit-slider-thumb{width:28px;height:28px}
+ .card .range::-moz-range-thumb{width:28px;height:28px}
+}
+.card .feedFoot>div.row{gap:12px}
+.card .cells.many{gap:1px}
+.card .bars.many{gap:1px;margin-bottom:4px}
+.card .bars.many i{min-width:0;border-radius:2px 2px 0 0}

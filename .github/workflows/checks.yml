@@ -31,3 +31,5 @@ jobs:
           test -s dist/index.html
           npm run reference
           git diff --exit-code -- reference/
+      - run: npm install --no-save --ignore-scripts playwright@1.64.1 && npx playwright install --with-deps chromium webkit
+      - run: npm run test:browser

@@ -25,7 +25,7 @@ Use **Hide now** to close a view early. Hiding the tab also closes temporary vie
 
 ### Keypad and feedback
 
-Press digits or tap keys. **Backspace** removes one digit, **Reset** or **Delete** clears the entry, and the check mark or **Enter** submits a complete code. **Escape** or the close button cancels an idle prompt. The keypad follows the selected profile's length. PINs are strings so leading zeros survive. The user selects an identity explicitly. Codes are never used to look up or identify a person.
+Press digits or tap keys. **Backspace** removes one digit, **Reset** or **Delete** clears the entry, and the check mark or **Enter** submits a complete code. **Escape** or the close button cancels at any time, also while a PIN is being checked. The keypad follows the selected profile's length. PINs are strings so leading zeros survive. The user selects an identity explicitly. Codes are never used to look up or identify a person.
 
 In a short landscape viewport, the prompt moves beside the keypad. A failed check clears the digits, shakes the indicators and announces the error. Reduced motion retains the text and color feedback. During a timeout, the selected user's controls stay disabled and show a countdown. A different enabled user may still verify.
 
@@ -49,7 +49,7 @@ Failures follow the user across all cards. Resetting the input, switching users 
 
 ## Use the components
 
-Mount one `<PinHost />` from [src/PinPad.tsx](src/PinPad.tsx) above the cards. Include `src/base.css`, `src/card.css` and `src/pin.css`. The simulator's administration page also uses `src/studio.css`. Keep a single active request per host. Concurrent requests fail closed.
+Mount one `<PinHost />` in the app and import `@kryptobaseddev/relay-ui/styles.css`. The simulator's administration page also uses `src/studio.css`. Keep a single active request per host. Concurrent requests fail closed.
 
 | Interface | Input | Output |
 | --- | --- | --- |

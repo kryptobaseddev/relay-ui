@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "release": "1.1.0",
+  "release": "1.2.0",
   "access": {
     "pinLengths": [
       4,
@@ -331,6 +331,7 @@
           ],
           "help": "24-hour demand · oldest first, evenly spaced",
           "unit": "kW",
+          "min": 0,
           "type": "number[]",
           "constraint": "41 samples · kW",
           "access": "read",
@@ -643,6 +644,10 @@
             "Tidal Glass"
           ],
           "write": "selectTrack",
+          "labels": [
+            "Lena North",
+            "Coastline"
+          ],
           "type": "string",
           "constraint": "Afterglow / Tidal Glass",
           "access": "read-write"
@@ -798,6 +803,7 @@
           ],
           "help": "24-hour downlink · oldest first, evenly spaced",
           "unit": "Mbps",
+          "min": 0,
           "type": "number[]",
           "constraint": "30 samples · Mbps",
           "access": "read",
@@ -838,6 +844,7 @@
           ],
           "help": "24-hour uplink · oldest first, evenly spaced",
           "unit": "Mbps",
+          "min": 0,
           "type": "number[]",
           "constraint": "30 samples · Mbps",
           "access": "read",
@@ -1293,6 +1300,7 @@
           ],
           "help": "Core utilization by index · oldest first, evenly spaced",
           "unit": "%",
+          "min": 0,
           "type": "number[]",
           "constraint": "8 samples · %",
           "access": "read",
@@ -1923,6 +1931,7 @@
           ],
           "help": "Hourly generation from 06:00 · oldest first, evenly spaced",
           "unit": "kWh",
+          "min": 0,
           "type": "number[]",
           "constraint": "15 samples · kWh",
           "access": "read",
@@ -2398,6 +2407,11 @@
           ],
           "help": "Used space in Media, Archive and Shared",
           "unit": "%",
+          "labels": [
+            "Media",
+            "Archive",
+            "Shared"
+          ],
           "type": "number[]",
           "constraint": "3 samples · %",
           "access": "read",
@@ -2683,6 +2697,7 @@
           ],
           "help": "24-hour ping · oldest first, evenly spaced",
           "unit": "ms",
+          "min": 0,
           "type": "number[]",
           "constraint": "28 samples · ms",
           "access": "read",
@@ -2994,6 +3009,7 @@
           ],
           "help": "Detections in five-minute buckets · oldest first, evenly spaced",
           "unit": "events",
+          "min": 0,
           "type": "number[]",
           "constraint": "12 samples · events",
           "access": "read",
@@ -3959,6 +3975,7 @@
           ],
           "help": "24-hour telemetry · oldest first, evenly spaced",
           "unit": "°C",
+          "min": -273,
           "type": "number[]",
           "constraint": "24 samples · °C",
           "access": "read",
@@ -4066,6 +4083,9 @@
         "api": {
           "initial": true,
           "help": "Hub API available",
+          "labels": [
+            "Hub API"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"
@@ -4073,6 +4093,9 @@
         "index": {
           "initial": true,
           "help": "Indexer available",
+          "labels": [
+            "Indexer"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"
@@ -4080,6 +4103,9 @@
         "sync": {
           "initial": false,
           "help": "Sync available",
+          "labels": [
+            "Sync"
+          ],
           "type": "boolean",
           "constraint": "true / false",
           "access": "read"

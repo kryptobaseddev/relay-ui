@@ -1,0 +1,20 @@
+# Roadmap
+
+Order can change. Each step ships as its own version.
+
+| Version | Contents |
+| --- | --- |
+| 1.2 | Installable library, scoped styles, lists of any length, own cards, server rendering, larger touch areas |
+| 1.3 | Server part of PIN protection and the Better Auth plugin. See SERVER-PLAN.md |
+| 1.4 | One card for several like devices: tabs for two to four, a searchable picker for more, a mark when a hidden one needs attention. The person chooses what is face up |
+| 2.0 | Facts and faces. Each value declares what it means (used, total, target, measured, progress), when it was seen, and whether it is known. A card is about one thing and shows one or more faces: Reading, Control, Capacity, Trend, Units, Progress, List, Media, Decision. Lists become real rows |
+| 2.x | Attention strip: a slim alert that opens in place, and never says all clear when something was not checked |
+
+## Known limits in 1.2
+- Event lists, queues and checklists have a fixed set of rows. Real rows come with 2.0.
+- The camera card shows LIVE for any picture, also a still one.
+- Card heights are fixed per size. Very long names are cut with the full text on hover only.
+- Small print has tight line spacing and some colours are not tokens yet.
+- Previous and next in the player step through the choices in the card, not a real queue.
+- Sliders, dials, plus and minus wait a quarter of a second for the last movement. A change is lost if the page closes within that time.
+- A slider's track is thin on touch screens. The handle is larger there.

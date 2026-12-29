@@ -1,5 +1,33 @@
 # Relay release notes
 
+## 1.2.0 · 2026-12-29
+
+Relay is now a library that other apps can install. The demo works as before.
+
+**New**
+- Package `@kryptobaseddev/relay-ui` with types, one stylesheet, a React-free `contract` entry and a `testing` entry. See [LIBRARY.md](LIBRARY.md).
+- `RelayRoot` keeps all styles inside Relay's own area. The host page keeps its look.
+- Own cards: reuse a layout under your own id with `layout`, or draw a new one with `render`.
+- `artwork` for album, poster and camera pictures. `note` for your own advice on the create-PIN screen.
+- Larger touch areas on phones and tablets, and room for the notch and grab bar around the keypad.
+
+**Fixed**
+- Drives, ports, cores, volumes and samples can have any length. Before, a NAS with 2 or 12 drives was rejected and its card disconnected.
+- Exact sensor readings are accepted. Before, a room at 71.34 °F was rejected.
+- The thermostat, counter, number and player cards follow the units, limits and choices of their fields.
+- Rules for lights, storage, cameras and jobs now follow a card that is reused under another id.
+- Rendering on a server no longer fails, and sample pictures and the demo PIN store stay out of the package.
+- The PIN address may be HTTP only on localhost.
+- Closing the keypad while a PIN is being checked always cancels the action. Before, repeated Escape could hide the keypad and still unlock the door.
+- A lock confirmation cannot change its meaning when the door changes while it is open.
+- Settings a device reports between two steps no longer disconnect the card.
+- Sliders on your own cards send one value after the last movement.
+- Keyboard focus returns to the control after the keypad closes. Doors and requests have their own spoken names.
+- Touch areas on the camera card no longer overlap, and long lists fit their charts.
+
+**Changed**
+- All style tokens start with `--relay-`. If you copied the 1.1 styles and set tokens such as `--card`, rename them.
+
 ## 1.1.0 · 2026-12-29
 
 - Added a shared, responsive PIN keypad with two-entry setup, 4, 6 and 8-digit codes, keyboard controls, shake feedback, reduced motion and timed retries.

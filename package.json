@@ -1,22 +1,62 @@
 {
-  "name": "relay-card-library",
-  "version": "1.1.0",
+  "name": "@kryptobaseddev/relay-ui",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
     "preview": "node preview.mjs",
-    "test": "node --experimental-strip-types spec.mjs && node --experimental-strip-types pin.spec.mjs && node --experimental-strip-types gateway.spec.mjs",
-    "reference": "node --experimental-strip-types reference.mjs"
-  },
-  "dependencies": {
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "test": "node --experimental-strip-types spec.mjs && node --experimental-strip-types pin.spec.mjs && node --experimental-strip-types gateway.spec.mjs && npm run build:lib && node lib.spec.mjs",
+    "reference": "node --experimental-strip-types reference.mjs",
+    "test:browser": "npm run build:lib && node tests/browser.spec.mjs",
+    "build:lib": "node build-lib.mjs",
+    "prepack": "npm run build:lib"
   },
   "devDependencies": {
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "esbuild": "0.28.2",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "description": "Responsive home hub cards for React, with secure PIN actions",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kryptobaseddev/relay-ui.git"
+  },
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist/lib",
+    "README.md",
+    "CHANGELOG.md",
+    "ACCESS.md",
+    "TRANSPORT.md",
+    "LIBRARY.md",
+    "SERVER-PLAN.md",
+    "ROADMAP.md",
+    "THIRD-PARTY-NOTICES.txt"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/lib/types/index.d.ts",
+      "import": "./dist/lib/index.js"
+    },
+    "./contract": {
+      "types": "./dist/lib/types/contract.d.ts",
+      "import": "./dist/lib/contract.js"
+    },
+    "./testing": {
+      "types": "./dist/lib/types/testing.d.ts",
+      "import": "./dist/lib/testing.js"
+    },
+    "./styles.css": "./dist/lib/styles.css",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }
