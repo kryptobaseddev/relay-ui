@@ -1,6 +1,6 @@
 import {useId,useState,type PointerEvent} from 'react'
 import {Icon} from './Icon'
-import {nearestStep} from './catalog'
+import {nearestStep,nextStep} from './catalog'
 // Rounded, because a server and a browser can differ in the last digits.
 const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
 export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;onSet:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
@@ -11,6 +11,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    const allowed=nearestStep({min,max,step},next)
    if(allowed!==target)onSet(allowed)
  }
+ const up=nextStep({initial:target,help:'',min,max,step},target,1),down=nextStep({initial:target,help:'',min,max,step},target,-1)
  function drag(e: PointerEvent<HTMLDivElement>){
    const box=e.currentTarget.getBoundingClientRect()
    const scale=Math.min(box.width/180,box.height/142)
@@ -24,7 +25,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e)}}
    onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e)}}
    onKeyDown={e=>{
-    const map:Record<string,number>={ArrowUp:target+step,ArrowRight:target+step,ArrowDown:target-step,ArrowLeft:target-step,Home:min,End:max}
+    const map:Record<string,number>={ArrowUp:up,ArrowRight:up,ArrowDown:down,ArrowLeft:down,Home:min,End:max}
     if(Object.hasOwn(map,e.key)){e.preventDefault();set(map[e.key])}
    }}>
   <svg viewBox="0 0 180 142" aria-hidden="true">

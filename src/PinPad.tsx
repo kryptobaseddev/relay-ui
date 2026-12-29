@@ -175,11 +175,12 @@ function Pad({prompt}:{prompt:Prompt}){
       accepted(true);setValue('')
       window.setTimeout(()=>finish(id),310)
     }catch(e){
+      creating.current=null
       if(setup){
         prior.current='';step('profile');reject(e instanceof Error?e.message:'Could not save this profile.')
       }else reject('Unable to verify. Check the connection.')
     }finally{
-      pending(false);sending.current=false;creating.current=null
+      pending(false);sending.current=false
     }
   }
 

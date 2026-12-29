@@ -81,6 +81,9 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
         await p.evaluate(()=>{window.result=window.enrollPin({title:'New PIN',subject:'Home',name:'Al',length:4,create:()=>new Promise(r=>{window.saved=()=>r('al')})})})
         await press(keypad.getByRole('button',{name:'Continue'}));await pin('2580');await pin('2580');await p.waitForFunction(()=>window.saved);await p.keyboard.press('Escape');await gone()
         ok(name+' saved PIN is reported',await p.evaluate(()=>{window.saved();return window.result})==='al')
+        await p.evaluate(()=>{window.result=window.enrollPin({title:'New PIN',subject:'Home',name:'Bo',length:4,create:async()=>'bo'})})
+        await press(keypad.getByRole('button',{name:'Continue'}));await pin('2580');await pin('2580');await p.locator('dialog.is-good').waitFor();await p.keyboard.press('Escape');await gone()
+        ok(name+' saved PIN is reported during the success message',await p.evaluate(()=>window.result)==='bo')
         // A keypad opened by the host gives focus back to the host.
         await p.locator('#host-button').focus();await p.evaluate(()=>{window.requestPin({title:'Host',subject:'Host',profiles:[{id:'1',name:'Sam',length:4}],verify:async()=>({ok:true})})});await keypad.waitFor();await p.keyboard.press('Escape');await gone()
         ok(name+' focus returns to the host',await p.evaluate(()=>document.activeElement?.id)==='host-button',await focus())
