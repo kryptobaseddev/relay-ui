@@ -44,17 +44,16 @@ Use each card's declared action names, fields and units.
 Load the kit's card styles and include its assets. Use a stable transport instance across renders and select a spec from the catalog. The device identifier is independent of the card type.
 
 ```tsx
-import './src/base.css'
-import './src/card.css'
-import { ConnectedCard } from './src/ConnectedCard'
-import { lookup } from './src/catalog'
-import { HttpTransport } from './src/transport'
+import '@kryptobaseddev/relay-ui/styles.css'
+import { ConnectedCard, RelayRoot } from '@kryptobaseddev/relay-ui'
+import { lookup } from '@kryptobaseddev/relay-ui'
+import { HttpTransport } from '@kryptobaseddev/relay-ui'
 
 const gateway = new HttpTransport('/api', { credentials: 'same-origin' })
 
 export function KitchenLight() {
-  return <ConnectedCard transport={gateway} entityId="light.kitchen"
-    spec={lookup.light} size="Medium" />
+  return <RelayRoot><ConnectedCard transport={gateway} entityId="light.kitchen"
+    spec={lookup.light} size="Medium" /></RelayRoot>
 }
 ```
 
@@ -71,14 +70,12 @@ The gallery uses local mock profiles. A connected card uses a separate gateway f
 Mount one `PinHost` at the application root. Load the shared styles and create a stable access adapter for the signed-in session. The profile list contains display metadata only. Refresh it from the gateway when users, PIN lengths or lockouts change. Filter out disabled or unauthorized users on the server.
 
 ```tsx
-import './src/base.css'
-import './src/card.css'
-import './src/pin.css'
-import { ConnectedCard } from './src/ConnectedCard'
-import { lookup } from './src/catalog'
-import { HttpTransport } from './src/transport'
-import { HttpGatewayAccess } from './src/GatewayAccess'
-import { PinHost, gatewayPrompt, type Profile } from './src/PinPad'
+import '@kryptobaseddev/relay-ui/styles.css'
+import { ConnectedCard } from '@kryptobaseddev/relay-ui'
+import { lookup } from '@kryptobaseddev/relay-ui'
+import { HttpTransport } from '@kryptobaseddev/relay-ui'
+import { HttpGatewayAccess } from '@kryptobaseddev/relay-ui'
+import { PinHost, gatewayPrompt, type Profile } from '@kryptobaseddev/relay-ui'
 
 const api = 'https://hub.example/api' // Replace with your own gateway.
 const transport = new HttpTransport(api)
@@ -89,11 +86,11 @@ export function bindDoor(listProfiles: () => Profile[]) {
   )
   const access = new HttpGatewayAccess(api, ask)
   return function EntryPanel() {
-    return <>
+    return <RelayRoot>
       <PinHost />
       <ConnectedCard spec={lookup.lock} entityId="entry.front"
         transport={transport} secure access={access} size="Medium" />
-    </>
+    </RelayRoot>
   }
 }
 ```
@@ -139,8 +136,8 @@ A custom `GatewayAccess.send(entityId, command, signal)` can replace this protoc
 ## Lower-level client example
 
 ```ts
-import { HttpTransport } from './src/transport'
-import type { Snapshot, Transport } from './src/transport'
+import { HttpTransport } from '@kryptobaseddev/relay-ui'
+import type { Snapshot, Transport } from '@kryptobaseddev/relay-ui'
 
 const transport: Transport = new HttpTransport('/api', { credentials: 'same-origin' })
 

@@ -49,7 +49,7 @@ Failures follow the user across all cards. Resetting the input, switching users 
 
 ## Use the components
 
-Mount one `<PinHost />` from [src/PinPad.tsx](src/PinPad.tsx) above the cards. Include `src/base.css`, `src/card.css` and `src/pin.css`. The simulator's administration page also uses `src/studio.css`. Keep a single active request per host. Concurrent requests fail closed.
+Mount one `<PinHost />` in the app and import `@kryptobaseddev/relay-ui/styles.css`. The simulator's administration page also uses `src/studio.css`. Keep a single active request per host. Concurrent requests fail closed.
 
 | Interface | Input | Output |
 | --- | --- | --- |

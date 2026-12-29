@@ -1,17 +1,17 @@
 import {useState, useEffect, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Icon'
 import {Dial,Line,Bars,Pill,Meter,round,avg,end,sum} from './Visuals'
-import {layoutOf,quality,type Spec,type Size} from './catalog'
+import {layoutOf,nextStep,quality,type Spec,type Size} from './catalog'
 import type {State} from './transport'
 
-const minutes=(t:number)=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0')
+const minutes=(t:number)=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const palette=['#ffbd60','#ffe7b5','#fcfcf5','#89c6ff','#b299ff','#ff92ad']
 const modes:Record<string,string>={Cool:'snow',Heat:'fire',Auto:'fan',Off:'power'}
 const css=(v:Record<string,string|number>)=>v as CSSProperties
 function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;label:string}){
  const [draft,set]=useState(String(value))
  useEffect(()=>set(String(value)),[value])
- return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button className="btn">Apply</button></form>
+ return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
 }
 export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void;
  /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
@@ -20,27 +20,28 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
  const [range,setRange]=useState(24)
  const [slot,setSlot]=useState(0)
  const [confirm,ask]=useState<State|null>(null)
+ useEffect(()=>ask(null),[s.locked,s.mode,c.id]) // A confirmation belongs to the state it was asked for.
  const id=layoutOf(c),small=size==='Small',compact=size==='Compact',large=size==='Large',full=!small&&!compact
  const n=(k:string)=>Number(s[k]),str=(k:string)=>String(s[k]),arr=(k:string)=>s[k] as number[]
  const set=(k:string,v:State[string])=>send(c.fields[k].write!,{[k]:v})
  const accent=id==='light'&&s.on?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
- const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
- const sw=(k='on')=><button className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
+ const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button type="button" className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
+ const sw=(k='on')=><button type="button" className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
  const metric=(v:ReactNode,unit?:string)=><div className="metric"><strong>{v}</strong>{unit&&<span>{unit}</span>}</div>
  const slide=(k:string,kind='')=>{
  const f=c.fields[k],value=n(k)
- return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+f.unit} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--relay-pct':(value-f.min!)/(f.max!-f.min!)*100+'%'})}/>
+ return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+(f.unit??'')} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--relay-pct':(value-(f.min??0))/((f.max??100)-(f.min??0))*100+'%'})}/>
  }
- const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><button key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
+ const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><button type="button" key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
- const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
- const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,round(n(k)-(c.fields[k].step??1))),'round',n(k)<=c.fields[k].min!)}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,round(n(k)+(c.fields[k].step??1))),'round',n(k)>=c.fields[k].max!)}</div>
+ const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
+ const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',n(k)<=(c.fields[k].min??-Infinity))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',n(k)>=(c.fields[k].max??Infinity))}</div>
  const transport=(k:string)=>(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
  const art=(key:string,icon:string)=>artwork&&Object.hasOwn(artwork,key)?<img alt="" src={artwork[key]}/>:<span className="art"><Icon name={icon} size={24}/></span>
  const toggleState=s.on?'On':'Off'
  let main:ReactNode,glance:ReactNode,extra:ReactNode,top:ReactNode,icon=c.icon
  const list=(rows:ReactNode[])=> <div className="rows">{rows.map((r,i)=><div className="row" key={i}>{r}</div>)}</div>
- const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=><button key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}><i style={{background:v?(isSwitch?(v>=1000?'var(--relay-green)':'var(--relay-gold)'):(v>=90?'var(--relay-green)':'var(--relay-gold)')):'var(--relay-faint)'}}/>{i+1}</button>)}</div>
+ const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=><button type="button" key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}><i style={{background:v?(isSwitch?(v>=1000?'var(--relay-green)':'var(--relay-gold)'):(v>=90?'var(--relay-green)':'var(--relay-gold)')):'var(--relay-faint)'}}/>{i+1}</button>)}</div>
  if(c.render)({glance,main,top,extra}=c.render({spec:c,size,state:s,set}))
  else switch(id){
  case 'thermostat': {
@@ -56,7 +57,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    main=<div className={'lightBody '+(!s.on?'dimmed':'')}>
     {full&&metric(s.on?n('brightness')+'%':'Off','Brightness')}
     <div className="row lightbar"><Icon name="sun" size={17}/>{slide('brightness','bright')}<Icon name="sun" size={24}/></div>
-    {compact?<small>{s.on?n('brightness')+'% brightness':'Off'}</small>:<div className="spread swatches">{palette.map((v,i)=><button key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label="Custom color" value={str('color')} onChange={e=>set('color',e.target.value)}/></label></div>}
+    {compact?<small>{s.on?n('brightness')+'% brightness':'Off'}</small>:<div className="spread swatches">{palette.map((v,i)=><button type="button" key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label="Custom color" value={str('color')} onChange={e=>set('color',e.target.value)}/></label></div>}
    </div>
    extra=detail('Selected color',str('color').toUpperCase())
    break
@@ -111,7 +112,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    top=!small&&<Pill text={str('decision')}/>
    main=<>{full&&<div className="row album">{art(str('item'),'inbox')}<div><strong>{s.item}</strong><small>Requested by {s.by}</small></div></div>}
     {compact&&<strong>{s.item}</strong>}
-    {s.decision==='Pending'?<div className="row decisions"><button className="btn" onClick={()=>set('decision','Denied')}><Icon name="close" size={17}/>Deny</button><button className="btn good" onClick={()=>set('decision','Approved')}><Icon name="check" size={17}/>Approve</button></div>:<small>Request {str('decision').toLowerCase()}</small>}</>
+    {s.decision==='Pending'?<div className="row decisions"><button type="button" className="btn" aria-label={'Deny, '+s.item} onClick={()=>set('decision','Denied')}><Icon name="close" size={17}/>Deny</button><button type="button" className="btn good" aria-label={'Approve, '+s.item} onClick={()=>set('decision','Approved')}><Icon name="check" size={17}/>Approve</button></div>:<small>Request {str('decision').toLowerCase()}</small>}</>
    extra=detail(str('ref'),str('format'))
    break
  }
@@ -129,7 +130,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    const lock=id==='lock',mode=lock?(s.locked?'Locked':'Unlocked'):s.mode==='Disarmed'?'Disarmed':'Armed · '+s.mode
    icon=lock&&!s.locked?'unlock':icon
    glance=metric(mode)
-   main=confirm?<><strong>{lock?(s.locked?'Unlock door?':'Lock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button className="btn" onClick={()=>ask(null)}>Cancel</button><button className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?s.battery+'% battery':s.zones+' zones monitored'}</small>}{lock?<button className="btn" onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
+   main=confirm?<><strong>{lock?(confirm.locked?'Lock door?':'Unlock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button type="button" className="btn" onClick={()=>ask(null)}>Cancel</button><button type="button" className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?s.battery+'% battery':s.zones+' zones monitored'}</small>}{lock?<button type="button" className="btn" aria-label={(s.locked?'Unlock':'Lock')+' door, '+c.label} onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
    extra=detail(s.area,lock?s.battery+'% battery':s.zones+' zones')
    break
  }
@@ -176,13 +177,13 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    if(warm)top=sw()
    if(vol)top=btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
    glance=metric(s.muted?'Muted':s.on===false?'Off':str(k)+(warm?' K':'%'))
-   main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?<div className="segment">{['Closed','Half','Open'].map((v,i)=><button key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
+   main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?<div className="segment">{['Closed','Half','Open'].map((v,i)=><button type="button" key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
    extra=warm?detail(s.room,toggleState):vol?detail(s.source,s.group):detail(s.location,s.kind)
    break
  }
  case 'scenes':{
    glance=metric(s.scene)
-   main=compact?pick('scene'):<div className="tiles">{c.fields.scene.options!.map((v,i)=><button className="btn" aria-pressed={v===s.scene} onClick={()=>set('scene',v)} key={v}><Icon name={['sun','bulb','tv','moon'][i]}/>{v}</button>)}</div>
+   main=compact?pick('scene'):<div className="tiles">{c.fields.scene.options?.map((v,i)=><button type="button" className="btn" aria-pressed={v===s.scene} onClick={()=>set('scene',v)} key={v}><Icon name={['sun','bulb','tv','moon'][i]}/>{v}</button>)}</div>
    extra=detail(s.area,s.count+' lights')
    break
  }
@@ -234,7 +235,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
  case 'counter':case 'number':{
    const counter=id==='counter'
    glance=metric(s.value,counter?'guests':c.fields.value.unit)
-   main=counter?<>{stepper('value',glance)}{full&&<button className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
+   main=counter?<>{stepper('value',glance)}{full&&<button type="button" className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
    extra=detail(s.area,counter?'Max '+c.fields.value.max:s.frequency)
    break
  }
@@ -247,7 +248,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
  }
  }
  const camera=id==='camera'&&!small
- return <article aria-label={c.title+' · '+size} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')} style={css({'--relay-accent':accent})}>
+ return <article aria-label={c.label+' · '+c.title} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')} style={css({'--relay-accent':accent})}>
   {!camera&&<header className="spread"><div className="row name"><span className="token"><Icon name={icon} size={19}/></span><strong className="truncate" title={c.label}>{small&&id==='queue'?'Queue':c.label}</strong></div>{top}</header>}
   <div className="body">{small?glance:main}</div>
   {large&&extra}

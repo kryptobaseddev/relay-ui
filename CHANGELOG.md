@@ -18,6 +18,12 @@ Relay is now a library that other apps can install. The demo works as before.
 - Rules for lights, storage, cameras and jobs now follow a card that is reused under another id.
 - Rendering on a server no longer fails, and sample pictures and the demo PIN store stay out of the package.
 - The PIN address may be HTTP only on localhost.
+- Closing the keypad while a PIN is being checked always cancels the action. Before, repeated Escape could hide the keypad and still unlock the door.
+- A lock confirmation cannot change its meaning when the door changes while it is open.
+- Settings a device reports between two steps no longer disconnect the card.
+- Sliders on your own cards send one value after the last movement.
+- Keyboard focus returns to the control after the keypad closes. Doors and requests have their own spoken names.
+- Touch areas on the camera card no longer overlap, and long lists fit their charts.
 
 **Changed**
 - All style tokens start with `--relay-`. If you copied the 1.1 styles and set tokens such as `--card`, rename them.

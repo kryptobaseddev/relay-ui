@@ -2,6 +2,16 @@
 
 Relay is a React 19 library. It runs in the browser, renders on a server, and changes nothing outside its own area.
 
+## Install
+
+The package is not on npm yet. Download the `.tgz` file from the GitHub release, keep it in your project and install that file:
+
+```sh
+npm install ./vendor/kryptobaseddev-relay-ui-1.2.0.tgz
+```
+
+React 19 must be installed in your app.
+
 ## Set up
 
 ```tsx
@@ -14,7 +24,8 @@ import { RelayRoot, PinHost, ConnectedCard, lookup } from '@kryptobaseddev/relay
 </RelayRoot>
 ```
 
-- Put every card and one `PinHost` inside `RelayRoot`. Put only Relay parts inside it, because plain buttons and headings in there take Relay's look.
+- Put every card inside `RelayRoot`. Mount exactly one `PinHost` in the whole app; without it, every PIN request is refused.
+- Put only Relay parts inside it, because plain buttons and headings in there take Relay's look.
 - Every style is limited to `.relay` and every token starts with `--relay-`. The full list is at the top of `src/base.css`.
 - `@kryptobaseddev/relay-ui/contract` has the card list, `validate` and `reduce` without any React code. Use it on the server to check the same rules.
 - `@kryptobaseddev/relay-ui/testing` has the in-memory transport for previews and tests.
@@ -28,7 +39,9 @@ import { RelayRoot, PinHost, ConnectedCard, lookup } from '@kryptobaseddev/relay
 | A new kind of card | Add `render({ spec, size, state, set })` and return `glance`, `main`, and optionally `top` and `extra`. The frame, sizes, connection and PIN protection stay shared |
 | Pictures | Pass `artwork`, addresses by track, request title or camera frame. Missing pictures show an icon |
 
-Pass your own card object to `reduce`, not its id. Lists such as drives, ports, cores and samples can have any length from 1 to 1,000. A value that someone sets must land on a step; a measured value does not have to.
+A protected card you draw yourself hides its readings until the PIN opens the view. Set `protectView: false` to show readings and protect only the actions, or `protectView: true` to hide them on any card.
+
+Pass your own card object to `reduce`, not its id. Lists such as drives, ports, cores and samples can have any length from 1 to 1,000. A value that someone sets must land on a step; a value the device reports does not have to. Long lists are drawn as grouped bars.
 
 ## Security
 

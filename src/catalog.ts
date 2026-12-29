@@ -32,6 +32,8 @@ export type Spec = {
   layout?:string
   /** Draw the card yourself. The frame, sizes, PIN protection and connection stay shared. */
   render?:(context:CardContext)=>CardParts
+  /** While secured, hide readings until a PIN opens the view. On by default for cameras, sensors and cards you draw yourself. */
+  protectView?:boolean
 }
 /** The built-in layout a card uses. */
 export const layoutOf=(c:Spec)=>c.layout??c.id
@@ -41,7 +43,7 @@ const num=(initial:number,help:string,unit:string,min:number,max:number,step=1,w
 const pct=(initial:number,help:string,write?:string)=>num(initial,help,'%',0,100,1,write)
 const toggle=(initial:boolean,help:string,write='setPower'):Field=>({initial,help,write})
 const pick=(initial:string,help:string,values:string,write?:string,labels?:string[]):Field=>({initial,help,options:values.split('|'),write,...(labels&&{labels})})
-const samples=(initial:number[],help:string,unit:string):Field=>field(initial,help+' · oldest first, evenly spaced',unit)
+const samples=(initial:number[],help:string,unit:string,min:number|undefined=0):Field=>({...field(initial,help+' · oldest first, evenly spaced',unit),...(min!==undefined&&{min})})
 function card(id:string,title:string,category:Category,label:string,icon:string,accent:string,description:string,anatomy:string,fields:Spec['fields']):Spec {
   return {id,title,category,label,icon,accent,description,anatomy:anatomy.split('|'),fields}
 }
@@ -213,7 +215,7 @@ card('memory','Memory ring','diagnostics','Memory usage','memory',cyan,
 card('thermal','Temperature history','diagnostics','Server rack','thermostat',coral,
  'Track thermal excursions using a line chart with an adjustable time window. A warning appears at the configured limit.',
  'Temperature|Sparkline|Alarm limit and history|Minimum and maximum',{
- history:samples([33,34,36,34,32,33,38,39,36,37,37,42,38,35,38,39,41,45,44,40,39,37,40,39],'24-hour telemetry','°C'),limit:num(48,'Alert threshold','°C',1,120)}),
+ history:samples([33,34,36,34,32,33,38,39,36,37,37,42,38,35,38,39,41,45,44,40,39,37,40,39],'24-hour telemetry','°C',-273),limit:num(48,'Alert threshold','°C',1,120)}),
 card('health','Service status','diagnostics','Service health','activity',green,
  'Scan independent service checks. The summary counts passing checks and flags a degraded service.',
  'Passing count|Health summary|Service checks|Host and poll period',{
@@ -229,12 +231,25 @@ export const commands=(c:Spec)=>Object.entries(c.fields).filter(([,f])=>f.write)
 export function rule(f:Field){
  if(f.options)return f.options.join(' / ')
  if(f.write==='setColor')return '#RRGGBB'
- if(f.min!==undefined)return [f.min+'–'+f.max,f.unit,'· step '+f.step].filter(Boolean).join(' ')
+ if(!Array.isArray(f.initial)&&f.min!==undefined)return [f.min+'–'+f.max,f.unit,'· step '+f.step].filter(Boolean).join(' ')
  if(Array.isArray(f.initial))return f.initial.length+' samples'+(f.unit?' · '+f.unit:'')
  return typeof f.initial==='boolean'?'true / false':'1–128 characters'
 }
-/** Cards without actions, and cameras, hide their readings while protected. */
-export const protectsView=(c:Spec)=>layoutOf(c)==='camera'||!commands(c).length
+/** Whether readings stay hidden while the card is protected. */
+export const protectsView=(c:Spec)=>c.protectView??(!!c.render||layoutOf(c)==='camera'||!Object.hasOwn(lookup,layoutOf(c))||!commands(c).length)
+/** Sliders, dials, steppers and colors send one value after the last movement. */
+export function settles(c:Spec,action:string){
+ const f=commands(c).find(([,f])=>f.write===action)?.[1]
+ return !!f&&!f.options&&typeof f.initial!=='boolean'
+}
+const clean=(n:number)=>Number(n.toFixed(6))
+/** The next allowed value above (1) or below (-1), also from a reading between two steps. */
+export function nextStep(f:Field,value:number,direction:1|-1){
+ const step=f.step||1,from=f.min??0,at=(value-from)/step
+ const to=direction>0?Math.floor(at+1e-6)+1:Math.ceil(at-1e-6)-1
+ return clean(Math.min(f.max??Infinity,Math.max(f.min??-Infinity,from+to*step)))
+}
+const onStep=(f:Field,v:number)=>!f.step||Math.abs((v-(f.min??0))/f.step-Math.round((v-(f.min??0))/f.step))<1e-6
 export function validate(c:Spec,s:State){
  const kind=layoutOf(c)
  const bad=(k:string):never=>{throw Error('Invalid '+k+' for '+c.title)}
@@ -243,10 +258,10 @@ export function validate(c:Spec,s:State){
   const v=s[key]
   if(typeof v!==typeof f.initial)bad(key)
   if(typeof v==='string'&&(!v.trim()||v.length>128||(f.options&&!f.options.includes(v))))bad(key)
-  if(typeof v==='number'&&(!Number.isFinite(v)||v<(f.min??-Infinity)||v>(f.max??Infinity)||
-   // Only a value someone sets has to land on a step. Sensors report what they measure.
-   (!!f.write&&!!f.step&&Math.abs((v-(f.min??0))/f.step-Math.round((v-(f.min??0))/f.step))>1e-6)))bad(key)
-  if(Array.isArray(f.initial)&&(!Array.isArray(v)||!v.length||v.length>1000||!v.every(n=>Number.isFinite(n)&&(kind==='thermal'||n>=0)&&(f.unit!=='%'||n<=100))))bad(key)
+  // Devices report what they measure. Only a value someone sets must land on a step, see reduce.
+  const off=kind==='light'&&key==='brightness'&&v===0&&s.on===false
+  if(typeof v==='number'&&!off&&(!Number.isFinite(v)||v<(f.min??-Infinity)||v>(f.max??Infinity)))bad(key)
+  if(Array.isArray(f.initial)&&(!Array.isArray(v)||!v.length||v.length>1000||!v.every(n=>Number.isFinite(n)&&n>=(f.min??-Infinity)&&n<=(f.max??Infinity)&&(f.unit!=='%'||n<=100))))bad(key)
  }
  if(kind==='traffic'&&(s.down as number[]).length!==(s.up as number[]).length)bad('sample count')
  if(kind==='raid'&&(s.health as number[]).length!==(s.temps as number[]).length)bad('drive count')
@@ -262,11 +277,13 @@ export function validate(c:Spec,s:State){
 }
 /** Pass the card itself for your own cards. A string looks up a built-in one. */
 export function reduce(card:string|Spec,state:State,action:string,args:State){
- const c=typeof card==='string'?lookup[card]:card
+ const c=typeof card!=='string'?card:Object.hasOwn(lookup,card)?lookup[card]:undefined
  if(!c)throw Error('Unknown card')
  const id=layoutOf(c),end=c.fields.elapsed?.max
  const key=commands(c).find(([,f])=>f.write===action)?.[0]
  if(!key||Object.keys(args).length!==1||!Object.hasOwn(args,key))throw Error('Unsupported action or arguments')
+ const wanted=args[key]
+ if(typeof wanted==='number'&&!onStep(c.fields[key],wanted))throw Error('Invalid '+key+' for '+c.title)
  const next={...state,...args}
  if(id==='request'&&(state.decision!=='Pending'||args.decision==='Pending'))throw Error('Choose Approve or Deny on a pending request')
  if(id==='player'&&key==='track')next.elapsed=0

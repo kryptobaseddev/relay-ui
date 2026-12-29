@@ -1,6 +1,7 @@
 import {useId,useState,type PointerEvent} from 'react'
 import {Icon} from './Icon'
-const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)]
+// Rounded, because a server and a browser can differ in the last digits.
+const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
 export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;onSet:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
  const span=max-min,a=147+246*(target-min)/span
  const arc=(v:number)=>'M'+xy(147,70).join(',')+' A70,70 0 '+(v>327?1:0)+',1 '+xy(v,70).join(',')
@@ -68,7 +69,11 @@ export function Line({values,second,range,unit,compact}:{values:number[];second?
  </div>
 }
 export function Bars({values,solar=false,compact=false}:{values:number[];solar?:boolean;compact?:boolean}){
- return <div className="bars" role="img" aria-label={values.join(', ')+(solar?' kWh':'%')}>{values.map((v,i)=><i key={i} style={{height:Math.max(2,v/(solar?Math.max(0.1,...values):100)*100)+'%'}} title={v+(solar?' kWh':'%')}>{!compact&&(!solar||i%7===0)&&<small>{solar?String(6+i).padStart(2,'0')+':00':i+1}</small>}</i>)}</div>
+ const unit=solar?' kWh':'%',n=values.length,most=Math.max(...values)
+ // Past 48 values each bar shows the highest one of its group.
+ const per=Math.ceil(n/48),bars=per<2?values:Array.from({length:Math.ceil(n/per)},(_,i)=>Math.max(...values.slice(i*per,(i+1)*per)))
+ const hour=(i:number)=>String((n<=18?6+i:i)%24).padStart(2,'0')+':00'
+ return <div className={'bars'+(n>16?' many':'')} role="img" aria-label={n<=24?values.join(', ')+unit:n+' values, average '+avg(values)+unit+', highest '+most+unit}>{bars.map((v,i)=><i key={i} style={{height:Math.max(2,v/(solar?Math.max(0.1,most):100)*100)+'%'}} title={v+(solar?' kWh':'%')}>{!compact&&(solar?n<=24&&i%7===0:n<=16)&&<small>{solar?hour(i):i+1}</small>}</i>)}</div>
 }
 export function Pill({text,icon}:{text:string;icon?:string}){
  return <span className="pill">{icon&&<Icon name={icon} size={14}/>}{text}</span>

@@ -8,6 +8,7 @@
     "preview": "node preview.mjs",
     "test": "node --experimental-strip-types spec.mjs && node --experimental-strip-types pin.spec.mjs && node --experimental-strip-types gateway.spec.mjs && npm run build:lib && node lib.spec.mjs",
     "reference": "node --experimental-strip-types reference.mjs",
+    "test:browser": "npm run build:lib && node tests/browser.spec.mjs",
     "build:lib": "node build-lib.mjs",
     "prepack": "npm run build:lib"
   },

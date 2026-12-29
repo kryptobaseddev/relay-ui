@@ -2,7 +2,7 @@ import {authorize,vault,describeAction,useAccess} from './access'
 import {Cover} from './AccessPanel'
 import {pinShowing} from './PinPad'
 import {useRef,useEffect,useState,useSyncExternalStore} from 'react'
-import {seed,lookup,reduce,validate,type Spec} from './catalog'
+import {seed,lookup,reduce,settles,validate,type Spec} from './catalog'
 import {MemoryTransport,type State,type Command,type Snapshot} from './transport'
 import {HubCard, type CardProps} from './Card'
 import {demoArt} from './demo-art'
@@ -57,7 +57,6 @@ export function useSnap(id:string){
  useEffect(()=>bus.subscribe(id,update),[id])
  return snap
 }
-const gradual=new Set(['seek','setVolume','setTarget','setPosition','setTemperature','setBrightness','setColor'])
 export function DemoCard({spec,...props}:Omit<CardProps,'send'|'state'>){
  const {state}=useSnap(spec.id)
  const [error,setError]=useState('')
@@ -86,7 +85,7 @@ export function DemoCard({spec,...props}:Omit<CardProps,'send'|'state'>){
      }catch(e){setError((e as Error).message)}
      finally{preview(undefined)}
    }
-   if(secure&&gradual.has(action)){
+   if(secure&&settles(spec,action)){
      preview(reduce(spec.id,state,action,args))
      timer.current=window.setTimeout(commit,270)
    }else void commit()

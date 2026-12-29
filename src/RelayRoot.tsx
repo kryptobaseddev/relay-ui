@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { createContext, type CSSProperties, type ReactNode } from 'react'
+
+export const InsideRelay = createContext(false)
 
 /** Everything Relay draws must sit inside one of these. Styles never reach outside it. */
 export function RelayRoot({ children, theme = 'dark', className, style }: {
@@ -6,5 +8,5 @@ export function RelayRoot({ children, theme = 'dark', className, style }: {
   /** Override any token, for example `{'--relay-card': 'var(--my-surface)'}`. */
   style?: CSSProperties & Record<`--relay-${string}`, string>
 }) {
-  return <div className={'relay' + (className ? ' ' + className : '')} data-theme={theme} style={style}>{children}</div>
+  return <InsideRelay.Provider value={true}><div className={'relay' + (className ? ' ' + className : '')} data-theme={theme} style={style}>{children}</div></InsideRelay.Provider>
 }

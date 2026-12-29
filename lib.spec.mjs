@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup as html} from 'react-dom/server'
-import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,TransportError} from '@kryptobaseddev/relay-ui'
+import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
 import * as contract from '@kryptobaseddev/relay-ui/contract'
 import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
 
@@ -25,7 +25,27 @@ assert.ok(draw(volumes,{...seed.volumes,usage:[1,2,3,4]}).includes('Volume 4'))
 assert.throws(()=>validate(raid,{...seed.raid,health:[97,97],temps:[34]}))
 assert.throws(()=>validate(raid,{...seed.raid,health:[],temps:[]}))
 validate(thermostat,{...seed.thermostat,current:71.337})
-assert.throws(()=>validate(thermostat,{...seed.thermostat,target:71.337}),'a value someone sets must land on a step')
+validate(thermostat,{...seed.thermostat,target:71.6})
+validate(player,{...seed.player,elapsed:83.4})
+validate(light,{...seed.light,on:false,brightness:0})
+assert.throws(()=>validate(light,{...seed.light,on:true,brightness:0}))
+assert.throws(()=>reduce(thermostat,seed.thermostat,'setTarget',{target:71.6}),'a value someone sets must land on a step')
+assert.ok(draw(player,{...seed.player,elapsed:83.4}).includes('1:23'))
+assert.equal(nextStep(thermostat.fields.target,71.6,1),72)
+assert.equal(nextStep(thermostat.fields.target,71.6,-1),71)
+assert.equal(nextStep(thermostat.fields.target,86,1),86)
+for(const step of [.001,.125,.1]){
+  const f={initial:0,help:'',min:0,max:1,step,write:'setX'},one={...lookup.counter,id:'x',layout:'counter',fields:{...lookup.counter.fields,value:f}}
+  let state={...seed.counter,value:0}
+  for(let i=0;i<7;i++)state=reduce(one,state,'setX',{value:nextStep(f,state.value,1)})
+  assert.ok(Math.abs(state.value-7*step)<1e-9)
+}
+validate({...lookup.thermal,fields:{...lookup.thermal.fields,history:{initial:[1],help:'',unit:'°C'}}},{...seed.thermal,history:[-18,4]})
+assert.throws(()=>validate(cpu,{...seed.cpu,cores:[-1]}))
+for(const key of ['constructor','__proto__','nope'])assert.throws(()=>reduce(key,{},'a',{}),/Unknown card/)
+assert.ok(!draw(lookup.solar,{...seed.solar,hourly:Array(24).fill(1)}).includes('27:00'))
+assert.ok(draw(cpu,{...seed.cpu,cores:Array(1000).fill(9)}).includes('1000 values'))
+for(const id of ['scenes','alarm','slider'])draw({...lookup[id],id:'bare',layout:id,fields:Object.fromEntries(Object.entries(lookup[id].fields).map(([k,{options,unit,labels,...f}])=>[k,f]))},seed[id])
 assert.throws(()=>validate(storage,{...seed.storage,media:99}))
 
 // A host can bring its own cards.
@@ -44,6 +64,13 @@ assert.ok(draw(queue,{...seed.player,track:'B',elapsed:599}).includes('10:00'))
 assert.ok(draw(request,undefined,'Large',{artwork:{'Beyond Orion':'/poster.webp'}}).includes('src="/poster.webp"'))
 const bus=new MemoryTransport({'nas-backup':seed.storage},(id,s,a,x)=>reduce(backup,s,a,x))
 assert.equal(bus.peek('nas-backup').state.media,seed.storage.media)
+
+// Own cards are protected too, and hidden until opened unless the host says otherwise.
+assert.ok(protectsView({...lookup.camera,id:'porch'}))
+assert.ok(protectsView({...lookup.camera,id:'porch',layout:'camera'}))
+assert.ok(protectsView(own)&&!protectsView({...own,protectView:false})&&protectsView({...light,protectView:true}))
+assert.ok(settles({...own,fields:{level:{initial:1,help:'',min:0,max:9,step:1,write:'setValue'}}},'setValue')&&!settles(light,'setPower'))
+assert.ok(!html(h(HubCard,{spec:light,state:seed.light,size:'Large',send(){}})).match(/<button(?! type)/))
 
 // A PIN never travels over plain HTTP, except to this computer.
 const ask=async()=>false

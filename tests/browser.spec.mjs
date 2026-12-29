@@ -1,0 +1,93 @@
+// Drives the built library in real browsers. Run after "npm run build:lib".
+import {build} from 'esbuild'
+import {createRequire} from 'node:module'
+import {readFileSync as read,writeFileSync,mkdirSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT??'playwright')
+const out='dist/browser-test';mkdirSync(out,{recursive:true})
+const app=await build({entryPoints:['tests/host.tsx'],bundle:true,write:false,format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}})
+const own=':root{--accent:red;--card:lime;--border:blue;--muted:red;--text:red;--bg:red}body{margin:0;font:16px Georgia;color:#eee;background:#111}h1{font-size:30px;margin:10px;letter-spacing:3px}button{padding:3px 9px;border:2px solid red}small{font-size:11px}#root{padding:16px}#grid{display:grid;gap:12px;margin-top:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}'
+for(const [name,css] of [['host',''],['both',read('dist/lib/styles.css','utf8')]])
+  writeFileSync(out+'/'+name+'.html','<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><style>@layer host{'+own+'}</style><div id="root"></div><script>'+app.outputFiles[0].text.replace(/<\/script/g,'<\\/script')+'</script>')
+const page=(name,query='')=>pathToFileURL(out+'/'+name+'.html').href+query
+let good=0,bad=0
+const ok=(name,pass,extra='')=>{if(pass)good++;else{bad++;console.log('FAIL',name,extra)}}
+for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
+  const browser=await pw[engine].launch()
+  const look=async name=>{const p=await browser.newPage();await p.goto(page(name));await p.waitForSelector('#host-h1');const r=await p.evaluate(()=>['#host-h1','#host-button','#host-small','body','html'].map(s=>{const c=getComputedStyle(document.querySelector(s));return [...c].filter(k=>!k.startsWith('--')&&!/size|width|height|origin|inset/.test(k)).map(k=>c.getPropertyValue(k)).join()+c.fontSize}).join());await p.close();return r}
+  ok(engine+' host page looks the same',await look('host')===await look('both'))
+  for(const [width,height,size,touch,theme] of [[320,700,'Medium',true,'dark'],[402,874,'Compact',true,'light'],[402,874,'Medium',true,'dark'],[820,1100,'Medium',true,'light'],[1440,960,'Large',false,'dark'],[1440,960,'Small',false,'dark']]){
+    const name=[engine,width,size].join(' ')
+    const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch})
+    const p=await context.newPage();p.setDefaultTimeout(6000)
+    const errors=[];p.on('pageerror',e=>errors.push(String(e)))
+    const press=l=>touch?l.tap():l.click(),keypad=p.locator('dialog.pin-dialog'),gone=()=>keypad.waitFor({state:'detached'})
+    const pin=async code=>{for(const n of code)await press(keypad.getByRole('button',{name:n,exact:true}));await press(keypad.getByRole('button',{name:'Check PIN'}))}
+    const focus=()=>p.evaluate(()=>document.activeElement?.getAttribute('aria-label')??document.activeElement?.tagName)
+    // A server the test can hold still.
+    let answer,commands=0,checks=0
+    await p.route('https://hub.test/**',async r=>{
+      const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*'}
+      if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:cors})
+      if(r.request().url().endsWith('/commands')){commands++;return r.fulfill({headers:cors,json:{revision:1,at:new Date().toISOString(),state:{}}})}
+      checks++;await new Promise(f=>{answer=f});await r.fulfill({headers:cors,json:{grant:'G1'}}).catch(()=>{})
+    })
+    try{
+      await p.goto(page('both','?size='+size+'&theme='+theme));await p.waitForSelector('[data-card=big-nas]')
+      ok(name+' no sideways scroll',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+      const cut=await p.evaluate(()=>[...document.querySelectorAll('.relay .card')].filter(e=>e.scrollHeight>e.clientHeight+2||e.scrollWidth>e.clientWidth+2).map(e=>e.dataset.card));ok(name+' nothing cut off',!cut.length,cut)
+      ok(name+' no card failed',await p.locator('[data-error]:not([data-error=""])').count()===0)
+      // A drawn camera shows and loads nothing before the PIN.
+      ok(name+' own camera stays hidden',!(await p.locator('[data-door=porch]').innerText()).includes('SECRET')&&!(await p.evaluate(()=>window.log)).includes('subscribe porch'))
+      if(size!=='Small'){
+        await press(p.locator('[data-door=porch]').getByRole('button',{name:'Unlock view, Porch'}));await pin('2580');await gone()
+        await p.locator('[data-door=porch]').getByText('SECRET').waitFor();ok(name+' own camera opens',true)
+        const front=p.locator('[data-door=front]'),unlock=front.getByRole('button',{name:'Unlock door, Front door'})
+        ok(name+' doors have their own names',await p.getByRole('button',{name:'Unlock door, Back door'}).count()===1)
+        await unlock.focus();await press(unlock);await keypad.waitFor()
+        const box=await keypad.boundingBox(),x=await keypad.getByRole('button',{name:'Cancel PIN entry'}).boundingBox()
+        ok(name+' keypad fits',box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height)
+        ok(name+' close is top right',x.x>box.x+box.width*.7&&x.y<box.y+70)
+        ok(name+' keys fit a finger',Math.min(...await keypad.locator('button.digit').evaluateAll(l=>l.map(e=>Math.min(e.getBoundingClientRect().width,e.getBoundingClientRect().height))))>=44)
+        await pin('1111');await keypad.getByText('PIN not accepted. 2 tries left.').waitFor();ok(name+' wrong PIN changes nothing',!(await p.evaluate(()=>window.sent)).length)
+        // Enter types the focused digit.
+        await keypad.getByRole('button',{name:'7',exact:true}).focus();await p.keyboard.press('Enter');ok(name+' Enter types a digit',await keypad.getByRole('img',{name:'1 of 4 digits entered'}).count()===1)
+        await press(keypad.getByRole('button',{name:'Reset'}));await pin('2580');await gone()
+        const lock=front.getByRole('button',{name:'Lock door, Front door'});await lock.waitFor();await p.waitForTimeout(80)
+        ok(name+' right PIN unlocks once',JSON.stringify(await p.evaluate(()=>window.sent))==='[["front",{"locked":false}]]')
+        ok(name+' focus returns to the door',await focus()==='Lock door, Front door',await focus())
+        // Closing during the check always means no, whatever the server answers later.
+        for(const way of ['escape','button','browser']){
+          const before=checks,slow=p.locator('[data-door=slow]').getByRole('button',{name:'Unlock door, Slow door'})
+          await press(slow);await keypad.waitFor();await pin('2580');for(let i=0;i<40&&checks===before;i++)await p.waitForTimeout(25)
+          ok(name+' check is running '+way,checks===before+1)
+          if(way==='escape')for(let i=0;i<4;i++)await p.keyboard.press('Escape')
+          else if(way==='button')await press(keypad.getByRole('button',{name:'Cancel PIN entry'}))
+          else await p.evaluate(()=>document.querySelector('dialog').close())
+          await gone();answer();await p.waitForTimeout(500)
+          ok(name+' no command after closing by '+way,commands===0)
+          ok(name+' door still locked '+way,await slow.count()===1)
+        }
+        await press(p.locator('[data-door=back]').getByRole('button',{name:'Unlock door, Back door'}));await keypad.waitFor();ok(name+' next request opens',true);await p.keyboard.press('Escape');await gone()
+        // One drag, one value.
+        await p.evaluate(()=>{window.sent.length=0})
+        const range=p.locator('[data-door=level] input');for(const v of ['62','47','29','12'])await range.fill(v)
+        await p.waitForTimeout(500);ok(name+' own slider sends once',JSON.stringify(await p.evaluate(()=>window.sent))==='[["level",{"value":12}]]',JSON.stringify(await p.evaluate(()=>window.sent)))
+        if(touch){
+          const sw=p.locator('[data-cell=toggle] [role=switch]'),was=await sw.getAttribute('aria-checked');await sw.scrollIntoViewIfNeeded()
+          const b=await sw.boundingBox();await p.touchscreen.tap(b.x+b.width/2,b.y-7);ok(name+' a near touch still counts',await sw.getAttribute('aria-checked')!==was)
+          // No control may take a touch meant for its neighbour.
+          const wrong=await p.evaluate(()=>[...document.querySelectorAll('.relay .card button:not(:disabled)')].flatMap(e=>{
+            e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),hit=[]
+            for(const [i,j] of [[.08,.5],[.92,.5],[.5,.12],[.5,.88]]){const t=document.elementFromPoint(r.left+r.width*i,r.top+r.height*j)?.closest('button');if(t&&t!==e)hit.push((e.ariaLabel||e.textContent)+' > '+(t.ariaLabel||t.textContent))}return hit}))
+          ok(name+' touch areas do not overlap',!wrong.length,[...new Set(wrong)].slice(0,8).join('; '))
+        }
+      }
+      if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+name.replace(/ /g,'-')+'.png',fullPage:true})
+    }catch(e){ok(name+' run',false,String(e).slice(0,600))}
+    ok(name+' no page errors',!errors.length,errors.join().slice(0,300));await context.close()
+  }
+  await browser.close()
+}
+console.log('Browser checks: '+good+' passed, '+bad+' failed.')
+process.exitCode=bad?1:0
