@@ -7,14 +7,19 @@ export type PinProfile = {
   memberId: string
   length: 4 | 6 | 8
   hash: string
-  enabled: boolean
+  /** `off`: an owner disabled it. `guessed`: too many wrong tries switched it off. */
+  state: 'on' | 'off' | 'guessed'
   rev: number
 }
 export type PinCounter = {
   slot: string
+  /** Slot of the PIN that this counter of one signed-in person belongs to. Empty for the counter of a PIN as a whole. */
+  about: string
   failures: number
   lockouts: number
   lockedUntil: number
+  /** Wrong tries since the PIN was set. Only on the counter of a PIN as a whole. */
+  total: number
   changedAt: number
   rev: number
 }
@@ -39,13 +44,19 @@ export type PinEvent = {
   result: string
   requestId: string
 }
-/** What a used grant allowed. Save it as your command record in the same transaction, see `takeGrant`. */
-export type PinUse = {
+/** One command, saved before the device is called. A row that stays `started` means nobody knows what the device did. */
+export type PinCommand = {
+  slot: string
   organizationId: string
-  actorId: string
-  userId: string
   entityId: string
-  command: { action: string; args: Record<string, string | number | boolean | number[]>; expectedRevision: number; requestId: string }
+  actorId: string
+  /** The person whose PIN was used, empty when none was needed. */
+  userId: string
+  action: string
+  requestId: string
+  /** Keyed hash of the entity, action, values and revision. */
+  fingerprint: string
+  state: 'started' | 'done' | 'failed' | 'unknown'
   at: number
 }
 
@@ -66,17 +77,24 @@ export interface PinStore {
   grant(slot: string): Promise<PinGrant | null>
   addGrant(row: PinGrant): Promise<void>
   /**
-   * ATOMIC. Delete the grant and return true for exactly one caller, false for all others.
-   * When `use` is given you may save it as the command record in the same transaction. If that fails, keep the grant and throw.
+   * ATOMIC. Delete the grant, and insert `command` when it is given: both or neither. Return true for exactly
+   * one caller. Return false, and change nothing, when the grant is gone or a command with this slot exists.
    */
-  takeGrant(slot: string, use?: PinUse): Promise<boolean>
+  takeGrant(slot: string, command?: PinCommand): Promise<boolean>
   dropGrants(organizationId: string, userId: string): Promise<void>
+  command(slot: string): Promise<PinCommand | null>
+  /** ATOMIC. Insert. Return false when a command with this slot exists. */
+  addCommand(row: PinCommand): Promise<boolean>
+  /** Set the state and time of a command that is still `started`. */
+  finishCommand(slot: string, state: PinCommand['state'], at: number): Promise<void>
+  /** Delete the counters with this `about`. It is never empty. */
+  dropCounters(about: string): Promise<void>
   setting(slot: string): Promise<string | null>
   /** Insert or replace. */
   saveSetting(row: PinSetting): Promise<void>
   addEvent(event: PinEvent): Promise<void>
   /** Newest first, only this organization, only events before `before`. */
   events(organizationId: string, before: number, limit: number): Promise<PinEvent[]>
-  /** Delete grants with `expiresAt <= grantsBefore`, and counters where `changedAt` and `lockedUntil` are both below `countersBefore`. */
+  /** Delete grants with `expiresAt <= grantsBefore`, and counters with `total` 0 where `changedAt` and `lockedUntil` are both below `countersBefore`. */
   purge(grantsBefore: number, countersBefore: number): Promise<void>
 }

@@ -17,6 +17,8 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "better-auth": "1.7.31",
+    "better-sqlite3": "13.2.0",
+    "drizzle-orm": "0.45.4",
     "esbuild": "0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -32,6 +34,7 @@
   ],
   "files": [
     "dist/lib",
+    "examples/sqlite-store.mjs",
     "README.md",
     "CHANGELOG.md",
     "ACCESS.md",
@@ -75,9 +78,9 @@
     "./package.json": "./package.json"
   },
   "peerDependencies": {
+    "better-auth": "^1.7.31",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "better-auth": "^1.7.31"
+    "react-dom": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "better-auth": {

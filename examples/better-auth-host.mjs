@@ -5,9 +5,12 @@ import { betterAuth } from 'better-auth'
 import { toNodeHandler } from 'better-auth/node'
 import { organization } from 'better-auth/plugins'
 import { lookup, reduce, seed } from '@kryptobaseddev/relay-ui/contract'
-import { relayPin } from '@kryptobaseddev/relay-ui/better-auth'
+import { CommandRefused, relayPin } from '@kryptobaseddev/relay-ui/better-auth'
 
-const conflict = () => Object.assign(new Error('Conflict'), { status: 409 })
+// Every session remembers how it was made. Sessions made in other ways, such as by a script on the server, are not people.
+// A person's password in the hands of an AI still looks like a person: never hand it out.
+const signIns = ['/sign-in/email', '/sign-up/email']
+export const isPerson = session => signIns.includes(session.madeBy)
 
 /** Pass `pin` and `auth` to change options. The tests use this. */
 export async function startHost({ file = ':memory:', port = 0, secret, pin = {}, auth: more = {} }) {
@@ -31,26 +34,21 @@ export async function startHost({ file = ':memory:', port = 0, secret, pin = {},
     database: db, secret, baseURL: origin, telemetry: { enabled: false },
     emailAndPassword: { enabled: true },
     ...more,
+    session: { ...more.session, additionalFields: { madeBy: { type: 'string', required: false, input: false } } },
+    databaseHooks: { session: { create: { before: async (session, ctx) => ({ data: { ...session, madeBy: ctx?.path ?? '' } }) } } },
     plugins: [
       organization(),
-      // The host's own table of protected commands. The unique request ID stops a second run.
-      { id: 'commands', schema: { hubCommand: { fields: {
-        requestId: { type: 'string', required: true, unique: true }, entityId: { type: 'string', required: true },
-        action: { type: 'string', required: true }, userId: { type: 'string', required: true },
-      } } } },
       relayPin({
+        secret, // use one of its own, not the one of Better Auth
+        isPerson,
         // The server decides what is protected. The lamp is open until an owner protects it.
-        entity: (_organization, id) => Object.hasOwn(specs, id) ? { secure: id !== 'lamp', view: id === 'camera' } : null,
+        entity: (_organization, id) => Object.hasOwn(specs, id) ? { id, secure: id !== 'lamp', view: id === 'camera' } : null,
         read: async ({ entityId }) => snapshot(entityId),
-        async saveCommand({ entityId, userId, command: { requestId, action } }, trx) {
-          if (await trx.findOne({ model: 'hubCommand', where: [{ field: 'requestId', value: requestId }] })) throw conflict()
-          await trx.create({ model: 'hubCommand', data: { requestId, entityId, action, userId } })
-        },
         async command({ entityId, command: { action, args, expectedRevision } }) {
           const state = reduce(specs[entityId], snapshot(entityId).state, action, args)
           const done = db.prepare('UPDATE door SET revision = revision + 1, at = ?, state = ? WHERE id = ? AND revision = ?')
             .run(new Date().toISOString(), JSON.stringify(state), entityId, expectedRevision)
-          if (!done.changes) throw conflict()
+          if (!done.changes) throw new CommandRefused(409) // nothing happened, that is certain
           return snapshot(entityId)
         },
         ...pin,

@@ -68,7 +68,7 @@ The local vault stores salted verifiers in memory. PIN strings exist briefly whi
 
 The browser simulator is a design and testing tool. Anyone controlling the tab can reset its state. Keep real users, credentials and device feeds out of demo assets.
 
-[SERVER.md](SERVER.md) describes the ready-made server part: a plain library and a Better Auth plugin that do the duties below. Its retry rules are stricter than the simulator's. The wait doubles with every further lockout, and only an owner with a fresh sign-in can end it early.
+[SERVER.md](SERVER.md) describes the ready-made server part: a plain library and a Better Auth plugin that do the duties below. Its retry rules are stricter than the simulator's. It counts for each signed-in person and PIN, and for all people together. The wait doubles up to an hour, and only an owner with a fresh sign-in can end it early. After 50 wrong tries in total a PIN is switched off until there is a new one. People may change their own PIN with the current one and a fresh sign-in. When it is not known whether a device obeyed, the card says so and asks to look at the device before trying again.
 
 Use [TRANSPORT.md](TRANSPORT.md) for an end-to-end React client example and the HTTPS request contract. Load access policy and eligible profiles for each **entity ID** from the authenticated service. Set `secure` explicitly on each protected `ConnectedCard` and share an `HttpGatewayAccess` instance. The bare `HubCard` component renders UI. Its caller is responsible for enforcement.
 

@@ -176,6 +176,7 @@ Create the subscription when the entity mounts. In React, return the cleanup fun
 | First load | Keep controls disabled until a valid snapshot arrives. |
 | Ready | Display accepted state. Ignore older revisions, even if a late POST response arrives after a newer poll. |
 | Saving | Show a pending indication and prevent duplicate submissions. |
+| Unknown outcome | On 504 the card asks the person to look at the device before trying again. Send 504 when you cannot tell whether the device obeyed. |
 | Conflict | On 409, read the latest snapshot and ask the user to review the change before submitting again. |
 | Offline or invalid response | Keep the last good value with a stale indicator. Disable sensitive actions. Inspect the error before offering a retry. |
 | Access denied or missing | On 401, 403 or 404, stop interaction and resolve access or configuration before resubscribing. |

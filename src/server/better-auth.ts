@@ -1,58 +1,57 @@
 import type { BetterAuthPlugin, DBAdapter } from 'better-auth'
 import { APIError, createAuthEndpoint, getAuthoritativeSessionFromCtx } from 'better-auth/api'
 import type { Command, Snapshot } from '../transport.ts'
-import { createPins, PinError, type PinActor, type PinLimits, type PinMember, type PinOptions, type Pins } from './pins.ts'
-import type { PinCounter, PinEvent, PinGrant, PinProfile, PinStore, PinUse } from './store.ts'
+import { CommandRefused, createPins, PinError, type PinActor, type PinCall, type PinLimits, type PinMember, type PinOptions, type Pins } from './pins.ts'
+import type { PinCommand, PinCounter, PinEvent, PinGrant, PinProfile, PinStore } from './store.ts'
+
+export { CommandRefused }
 
 type Trx = Omit<DBAdapter, 'transaction'>
-/** One allowed read or command. `userId` is the person whose PIN was used, null when none was needed. */
-export type RelayCall = { organizationId: string; actorId: string; role: string; entityId: string; userId: string | null }
 
-export type RelayPinOptions = Omit<PinOptions, 'store' | 'secret' | 'member'> & {
-  /** At least 32 characters, kept outside the database. Default: the secret of Better Auth. Give your own if you rotate that one. */
-  secret?: string
+export type RelayPinOptions = Omit<PinOptions, 'store' | 'member'> & {
   /** Returns the current snapshot of an entity. */
-  read(call: RelayCall): Promise<Snapshot>
+  read(call: PinCall): Promise<Snapshot>
   /**
-   * Runs one command and returns the new snapshot. Refuse a request ID you have seen and a stale
-   * revision here. An error with a `status` from 400 to 499 keeps that status.
+   * Runs one command and returns the new snapshot. Throw `CommandRefused` when the device certainly did nothing,
+   * such as for a stale revision. Every other error, a timeout too, is answered with "outcome unknown".
    */
-  command(call: RelayCall & { command: Command }): Promise<Snapshot>
-  /** Save the command record in the transaction that uses up the grant. The adapter must have real transactions. */
-  saveCommand?(use: PinUse, trx: Trx): Promise<void>
+  command(call: PinCall & { command: Command }): Promise<Snapshot>
   /** Default: the active organization of the session. */
   organization?(session: Record<string, unknown>): string | null | Promise<string | null>
   /** Default: the member table of the organization plugin, without banned people. */
   member?: PinOptions['member']
-  /** Return false for sessions that belong to an AI, a script or a device. Keys, bearer tokens and impersonation are always refused. */
-  isPerson?(session: Record<string, unknown>, request: Request): boolean | Promise<boolean>
-  /** Your own store, instead of tables made by this plugin. */
+  /**
+   * Return true only for the session of a person at a screen. Anything else refuses the request. You know how
+   * your AI, scripts and devices sign in, Relay does not. See "Machines" in SERVER.md for what it finds itself.
+   */
+  isPerson(session: Record<string, unknown>, request: Request): boolean | Promise<boolean>
+  /** Your own store. Needed when the adapter has no real transactions, such as Drizzle on better-sqlite3. */
   store?: PinStore
 }
 
 const text = { type: 'string', required: true } as const
 const count = { type: 'number', required: true } as const
 const time = { type: 'number', required: true, bigint: true } as const
+const key = { ...text, index: true } as const
+const timeKey = { ...time, index: true } as const
 const slot = { type: 'string', required: true, unique: true } as const
 const schema = {
-  relayPinProfile: { fields: { slot, organizationId: { ...text, index: true }, userId: text, memberId: text, length: count, hash: { ...text, returned: false }, enabled: { type: 'boolean', required: true }, rev: count } },
-  relayPinCounter: { fields: { slot, failures: count, lockouts: count, lockedUntil: time, changedAt: time, rev: count } },
-  relayPinGrant: { fields: { slot, organizationId: text, userId: text, profileRev: count, binding: { ...text, returned: false }, createdAt: time, expiresAt: time } },
+  relayPinProfile: { fields: { slot, organizationId: key, userId: text, memberId: text, length: count, hash: { ...text, returned: false }, state: text, rev: count } },
+  relayPinCounter: { fields: { slot, about: key, failures: count, lockouts: count, lockedUntil: time, total: count, changedAt: timeKey, rev: count } },
+  relayPinGrant: { fields: { slot, organizationId: text, userId: text, profileRev: count, binding: { ...text, returned: false }, createdAt: time, expiresAt: timeKey } },
+  relayPinCommand: { fields: { slot, organizationId: text, entityId: text, actorId: text, userId: text, action: text, requestId: text, fingerprint: { ...text, returned: false }, state: text, at: time } },
   relayPinSetting: { fields: { slot, organizationId: text, value: text } },
-  relayPinEvent: { fields: { organizationId: { ...text, index: true }, at: time, actorId: text, userId: text, entityId: text, action: text, result: text, requestId: text } },
+  relayPinEvent: { fields: { organizationId: key, at: timeKey, actorId: text, userId: text, entityId: text, action: text, result: text, requestId: text } },
 } satisfies BetterAuthPlugin['schema']
 
-/** The PIN store on the database of Better Auth. */
-export function betterAuthPinStore(db: DBAdapter, saveCommand?: RelayPinOptions['saveCommand']): PinStore {
+/** The PIN store on the database of Better Auth. It needs an adapter with real transactions. `createPins` checks that before the first PIN. */
+export function betterAuthPinStore(db: DBAdapter): PinStore {
   const at = (value: string) => [{ field: 'slot', value }]
   const find = <Row>(model: string, value: string) => db.findOne<Row>({ model, where: at(value) })
   // Some databases return large numbers as text.
   const numbers = <Row extends object>(row: Row, ...keys: (keyof Row)[]) =>
     ({ ...row, ...Object.fromEntries(keys.map(key => [key, Number(row[key])])) })
-  /** One statement each: an insert against the unique slot, or an update that only fits the previous rev. */
-  async function swap(model: string, row: PinProfile | PinCounter) {
-    const { rev, ...set } = row
-    if (rev > 1) return !!await db.incrementOne({ model, where: [...at(row.slot), { field: 'rev', value: rev - 1 }], increment: { rev: 1 }, set })
+  async function insert(model: string, row: { slot: string }) {
     try {
       await db.create({ model, data: { ...row } })
       return true
@@ -60,6 +59,12 @@ export function betterAuthPinStore(db: DBAdapter, saveCommand?: RelayPinOptions[
       if (await find(model, row.slot)) return false
       throw error
     }
+  }
+  /** One statement each: an insert against the unique slot, or an update that only fits the previous rev. */
+  async function swap(model: string, row: PinProfile | PinCounter) {
+    const { rev, ...set } = row
+    if (rev > 1) return !!await db.incrementOne({ model, where: [...at(row.slot), { field: 'rev', value: rev - 1 }], increment: { rev: 1 }, set })
+    return insert(model, row)
   }
   const take = async (trx: Trx, value: string) => !!await trx.consumeOne({ model: 'relayPinGrant', where: at(value) })
   return {
@@ -76,11 +81,30 @@ export function betterAuthPinStore(db: DBAdapter, saveCommand?: RelayPinOptions[
       return row && numbers(row, 'createdAt', 'expiresAt')
     },
     async addGrant(row) { await db.create({ model: 'relayPinGrant', data: { ...row } }) },
-    takeGrant: (value, use) => !use || !saveCommand ? take(db, value) : db.transaction(async trx => {
-      if (!await take(trx, value)) return false
-      await saveCommand(use, trx)
-      return true
-    }),
+    async takeGrant(value, command) {
+      if (!command) return take(db, value)
+      let work: Promise<boolean> | undefined
+      try {
+        return await db.transaction(trx => work = (async () => {
+          if (!await take(trx, value)) return false
+          await trx.create({ model: 'relayPinCommand', data: { ...command } })
+          return true
+        })())
+      } catch (error) {
+        await work?.catch(() => {}) // a driver that cannot wait gives up first, while the work still runs
+        if (await find('relayPinCommand', command.slot)) return false
+        throw error
+      }
+    },
+    async command(value) {
+      const row = await find<PinCommand>('relayPinCommand', value)
+      return row && numbers(row, 'at')
+    },
+    addCommand: row => insert('relayPinCommand', row),
+    async finishCommand(value, state, time) {
+      await db.updateMany({ model: 'relayPinCommand', where: [...at(value), { field: 'state', value: 'started' }], update: { state, at: time } })
+    },
+    async dropCounters(about) { await db.deleteMany({ model: 'relayPinCounter', where: [{ field: 'about', value: about }] }) },
     async dropGrants(organizationId, userId) {
       await db.deleteMany({ model: 'relayPinGrant', where: [{ field: 'organizationId', value: organizationId }, { field: 'userId', value: userId }] })
     },
@@ -107,7 +131,7 @@ export function betterAuthPinStore(db: DBAdapter, saveCommand?: RelayPinOptions[
     async purge(grantsBefore, countersBefore) {
       await db.deleteMany({ model: 'relayPinGrant', where: [{ field: 'expiresAt', operator: 'lte', value: grantsBefore }] })
       await db.deleteMany({ model: 'relayPinCounter', where: [
-        { field: 'changedAt', operator: 'lt', value: countersBefore }, { field: 'lockedUntil', operator: 'lt', value: countersBefore },
+        { field: 'total', value: 0 }, { field: 'changedAt', operator: 'lt', value: countersBefore }, { field: 'lockedUntil', operator: 'lt', value: countersBefore },
       ] })
     },
   }
@@ -144,6 +168,9 @@ type Context = Parameters<typeof getAuthoritativeSessionFromCtx>[0] & { request?
 
 /** PIN protection for Better Auth. Point `HttpGatewayAccess` and `HttpTransport` at `{your auth path}/relay-pin`. */
 export function relayPin(options: RelayPinOptions) {
+  // These stop the start of the server. Falling back to something weaker would go unnoticed.
+  if (typeof options.secret !== 'string' || options.secret.length < 32) throw new Error('Relay PIN: give a secret of at least 32 characters. Is the environment variable set?')
+  if (typeof options.isPerson !== 'function') throw new Error('Relay PIN: give an isPerson function. It must return true only for the session of a person at a screen.')
   let pins: Pins
   let member: PinOptions['member']
 
@@ -155,7 +182,7 @@ export function relayPin(options: RelayPinOptions) {
     const authorization = request.headers.get('authorization')
     // Basic belongs to a proxy in front. Every other scheme is a token, and tokens are for machines.
     const person = !(authorization && !/^basic /i.test(authorization)) && !request.headers.has('x-api-key') &&
-      !session.impersonatedBy && (await options.isPerson?.(session, request) ?? true)
+      !session.impersonatedBy && await options.isPerson(session, request) === true
     const organizationId = options.organization ? await options.organization(session) : session.activeOrganizationId
     const membership = organizationId ? await member(organizationId, user.id) : null
     if (!organizationId || !membership) throw new PinError(403, 'NOT_ALLOWED', 'Choose an organization you belong to.')
@@ -172,9 +199,11 @@ export function relayPin(options: RelayPinOptions) {
       if (!ctx.request) throw new PinError(400, 'HTTP_ONLY', 'Call this over HTTP.')
       return await work(await actor(ctx, ctx.request), ctx.request, ctx)
     } catch (error) {
-      if (error instanceof PinError) throw new APIError(error.status as 400, { code: error.code, message: error.message })
-      const status = Number((error as { status?: unknown } | null)?.status)
-      if (status >= 400 && status < 500) throw new APIError(status as 400, { code: 'REFUSED', message: 'The hub refused this.' })
+      if (error instanceof PinError) {
+        if (error.code === 'STORE_UNSAFE') ctx.context.logger.error('relay-pin: ' + error.message)
+        throw new APIError(error.status as 400, { code: error.code, message: error.message, ...(error.state && { state: error.state }) })
+      }
+      if (error instanceof CommandRefused) throw new APIError(error.status as 400, { code: 'REFUSED', message: error.message })
       // Database errors can repeat the values they were given, so only the kind of error is logged.
       ctx.context.logger.error('relay-pin: ' + (error instanceof Error ? error.name : 'unknown error'))
       throw new APIError('INTERNAL_SERVER_ERROR', { code: 'FAILED', message: 'PIN protection is unavailable.' })
@@ -184,8 +213,6 @@ export function relayPin(options: RelayPinOptions) {
   const entityOf = (ctx: Context) => {
     try { return decodeURIComponent(ctx.params?.id ?? '') } catch { throw new PinError(400, 'INVALID', 'Invalid entity.') }
   }
-  const call = (who: PinActor, entityId: string, userId: string | null): RelayCall =>
-    ({ organizationId: who.organizationId, actorId: who.userId, role: who.role, entityId, userId })
   // The body is read by hand, see readBody. $Infer only gives the client its types.
   const post = <Body>() => ({ method: 'POST', disableBody: true, metadata: { noStore: true, $Infer: { body: {} as Body } } }) as const
   const get = <Query>() => ({ method: 'GET', metadata: { noStore: true, $Infer: { query: {} as Query } } }) as const
@@ -204,9 +231,6 @@ export function relayPin(options: RelayPinOptions) {
       if (!options.member && !ctx.options.plugins?.some(plugin => plugin.id === 'organization')) {
         throw new Error('Relay PIN: add the organization plugin, or give your own organization and member functions.')
       }
-      if (options.saveCommand && (options.store || !ctx.adapter.options?.adapterConfig.transaction)) {
-        throw new Error('Relay PIN: saveCommand needs a Better Auth adapter with transactions turned on.')
-      }
       member = options.member ?? (async (organizationId, userId): Promise<PinMember | null> => {
         const row = await ctx.adapter.findOne<{ id: string; role: string }>({
           model: 'member', where: [{ field: 'organizationId', value: organizationId }, { field: 'userId', value: userId }],
@@ -218,9 +242,13 @@ export function relayPin(options: RelayPinOptions) {
       const freshAge = ctx.sessionConfig.freshAge
       const fresh = options.freshSeconds ?? 600
       pins = createPins({
-        ...options, member, secret: options.secret ?? ctx.secret,
+        ...options, member,
+        onEvent(event) {
+          if (event.result === 'history-failed') ctx.logger.error('relay-pin: the history could not be written')
+          return options.onEvent?.(event)
+        },
         freshSeconds: freshAge ? Math.min(freshAge, fresh) : fresh,
-        store: options.store ?? betterAuthPinStore(ctx.adapter, options.saveCommand),
+        store: options.store ?? betterAuthPinStore(ctx.adapter),
       })
     },
     rateLimit: [{ pathMatcher: (path: string) => /^\/relay-pin\/entities\/[^/]+\/grants$/.test(path), window: 10, max: 10 }],
@@ -235,14 +263,17 @@ export function relayPin(options: RelayPinOptions) {
       relayPinCommand: createAuthEndpoint('/relay-pin/entities/:id/commands', post<Command>(),
         ctx => run(ctx, async (who, request, context) => {
           const { action, args, expectedRevision, requestId } = await readBody(request)
-          const entityId = entityOf(context), command: Command = { action, args, expectedRevision, requestId }
-          const userId = await pins.spend(who, { entityId, command, grant: request.headers.get('x-relay-grant') })
-          return options.command({ ...call(who, entityId, userId), command })
+          const command: Command = { action, args, expectedRevision, requestId }
+          return pins.run(who, { entityId: entityOf(context), command, grant: request.headers.get('x-relay-grant') }, options.command)
         })),
       relayPinRead: createAuthEndpoint('/relay-pin/entities/:id', get(),
+        ctx => run(ctx, async (who, request, context) =>
+          options.read(await pins.read(who, { entityId: entityOf(context), grant: request.headers.get('x-relay-grant') })))),
+      relayPinChangeOwn: createAuthEndpoint('/relay-pin/change-own', post<{ current?: string; pin: string }>(),
         ctx => run(ctx, async (who, request, context) => {
-          const entityId = entityOf(context)
-          return options.read(call(who, entityId, await pins.spend(who, { entityId, grant: request.headers.get('x-relay-grant') })))
+          const result = await pins.changeOwn(who, await readBody(request))
+          if (!('ok' in result)) context.setStatus(result.lockedUntil ? 429 : 403)
+          return result
         })),
       relayPinProfiles: createAuthEndpoint('/relay-pin/profiles', get<{ entity?: string }>(),
         ctx => run(ctx, (who, request) => pins.profiles(who, new URL(request.url).searchParams.get('entity') ?? undefined))),

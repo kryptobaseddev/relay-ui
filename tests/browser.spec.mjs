@@ -25,11 +25,11 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     const pin=async code=>{for(const n of code)await press(keypad.getByRole('button',{name:n,exact:true}));await press(keypad.getByRole('button',{name:'Check PIN'}))}
     const focus=()=>p.evaluate(()=>document.activeElement?.getAttribute('aria-label')??document.activeElement?.tagName)
     // A server the test can hold still.
-    let answer,commands=0,checks=0
+    let answer,commands=0,checks=0,lost=false
     await p.route('https://hub.test/**',async r=>{
       const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*'}
       if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers:cors})
-      if(r.request().url().endsWith('/commands')){commands++;return r.fulfill({headers:cors,json:{revision:99,at:new Date().toISOString(),state:{...await p.evaluate(()=>window.lockSeed),locked:false}}})}
+      if(r.request().url().endsWith('/commands')){commands++;if(lost)return r.fulfill({status:504,headers:cors,json:{code:'OUTCOME_UNKNOWN'}});return r.fulfill({headers:cors,json:{revision:99,at:new Date().toISOString(),state:{...await p.evaluate(()=>window.lockSeed),locked:false}}})}
       checks++;await new Promise(f=>{answer=f});await r.fulfill({headers:cors,json:{grant:'G1'}}).catch(()=>{})
     })
     try{
@@ -72,6 +72,10 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
           const before=checks;await press(p.locator('[data-door=slow]').getByRole('button',{name:'Unlock door, Slow door',exact:true}));await keypad.waitFor();await pin('2580')
           for(let i=0;i<40&&checks===before;i++)await p.waitForTimeout(25)
           answer();await p.locator('[data-door=slow]').getByRole('button',{name:'Lock door, Slow door',exact:true}).waitFor();ok(name+' the right PIN sends one command',commands===1,commands+' commands')
+          // Nobody knows what the door did, so the card says so and sends nothing again.
+          const again=checks;lost=true;await press(p.locator('[data-door=slow]').getByRole('button',{name:'Lock door, Slow door',exact:true}));await keypad.waitFor();await pin('2580')
+          for(let i=0;i<40&&checks===again;i++)await p.waitForTimeout(25)
+          answer();await p.locator('[data-door=slow]').getByText('Look at the device before you try again.').waitFor();ok(name+' an unknown outcome is said',commands===2,commands+' commands')
         }
         // A confirmation says what it does, and ends when the door changes.
         const plain=p.locator('[data-cell=lock]');await press(plain.getByRole('button',{name:'Unlock door, Front door',exact:true}));await plain.getByText('Unlock door?').waitFor()

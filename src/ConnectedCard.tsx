@@ -110,6 +110,8 @@ function connect(source: Source, render: (view: View) => void) {
     close()
     const message = error instanceof TransportError && error.status === 409
       ? 'This device changed. Refresh and review before trying again.'
+      : error instanceof TransportError && error.status === 504
+      ? 'It is not known whether this worked. Look at the device before you try again.'
       : error instanceof Error ? error.message : 'Could not contact this device.'
     render({ source, snapshot: current, saving: false, error: message || 'Connection lost.', send: () => {} })
   }

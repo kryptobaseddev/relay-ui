@@ -7,8 +7,10 @@ import { relayPinClient } from '../src/server/better-auth-client.ts'
 
 const snapshot = { revision: 1, at: '', state: {} }
 export const auth = betterAuth({
-  plugins: [organization(), relayPin({ entity: async () => ({ view: false }), read: async () => snapshot, command: async ({ command }) => ({ ...snapshot, revision: command.expectedRevision }) })],
+  plugins: [organization(), relayPin({ secret: '', isPerson: () => true, entity: async (_, id) => ({ id, view: false }), read: async () => snapshot, command: async ({ command }) => ({ ...snapshot, revision: command.expectedRevision }) })],
 })
+// @ts-expect-error the secret and isPerson have no default
+relayPin({ entity: async () => null, read: async () => snapshot, command: async () => snapshot })
 const client = createAuthClient({ plugins: [relayPinClient()] })
 export async function calls() {
   const { data } = await client.relayPin.profiles({ query: { entity: 'lock' } })

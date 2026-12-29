@@ -1,48 +1,69 @@
-// A PIN store in plain SQL, for a host without Better Auth. Works with node:sqlite.
-// The driver is synchronous, so nothing can run between BEGIN and COMMIT. With an asynchronous
-// driver use its transaction function for takeGrant. The other atomic calls are single statements.
+// A PIN store in plain SQL, for a synchronous SQLite driver. The second argument runs its work in a transaction:
+//   node:sqlite                sqlitePinStore(db)
+//   better-sqlite3             sqlitePinStore(db, work => db.transaction(work)())
+//   drizzle on better-sqlite3  sqlitePinStore(db.$client, work => db.transaction(work))
+// Nothing can run between the start and the end of a transaction, because the work never waits.
 const columns = {
-  relay_pin_profile: ['slot', 'organizationId', 'userId', 'memberId', 'length', 'hash', 'enabled', 'rev'],
-  relay_pin_counter: ['slot', 'failures', 'lockouts', 'lockedUntil', 'changedAt', 'rev'],
+  relay_pin_profile: ['slot', 'organizationId', 'userId', 'memberId', 'length', 'hash', 'state', 'rev'],
+  relay_pin_counter: ['slot', 'about', 'failures', 'lockouts', 'lockedUntil', 'total', 'changedAt', 'rev'],
   relay_pin_grant: ['slot', 'organizationId', 'userId', 'profileRev', 'binding', 'createdAt', 'expiresAt'],
+  relay_pin_command: ['slot', 'organizationId', 'entityId', 'actorId', 'userId', 'action', 'requestId', 'fingerprint', 'state', 'at'],
   relay_pin_setting: ['slot', 'organizationId', 'value'],
   relay_pin_event: ['organizationId', 'at', 'actorId', 'userId', 'entityId', 'action', 'result', 'requestId'],
 }
-const numbers = new Set(['length', 'enabled', 'rev', 'failures', 'lockouts', 'lockedUntil', 'changedAt', 'profileRev', 'createdAt', 'expiresAt', 'at'])
+const numbers = new Set(['length', 'rev', 'failures', 'lockouts', 'lockedUntil', 'total', 'changedAt', 'profileRev', 'createdAt', 'expiresAt', 'at'])
 
-/** `saveCommand(use)` runs in the transaction that uses up the grant. */
-export function sqlitePinStore(db, saveCommand = () => {}) {
+const indexes = { relay_pin_profile: 'organizationId', relay_pin_counter: 'about', relay_pin_grant: 'expiresAt', relay_pin_event: 'organizationId, at' }
+
+export function sqlitePinStore(db, transaction = work => {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const result = work()
+    db.exec('COMMIT')
+    return result
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}) {
   for (const [table, names] of Object.entries(columns)) db.exec(`CREATE TABLE IF NOT EXISTS ${table} (${names.map(name =>
     name + (numbers.has(name) ? ' INTEGER' : ' TEXT') + ' NOT NULL' + (name === 'slot' ? ' PRIMARY KEY' : '')).join(', ')})`)
+  for (const [table, names] of Object.entries(indexes)) db.exec(`CREATE INDEX IF NOT EXISTS ${table}_by ON ${table} (${names})`)
+  db.exec('CREATE INDEX IF NOT EXISTS relay_pin_counter_quiet ON relay_pin_counter (changedAt)')
   const run = (sql, ...values) => Number(db.prepare(sql).run(...values).changes)
   const find = (table, slot) => db.prepare(`SELECT * FROM ${table} WHERE slot = ?`).get(slot) ?? null
-  const values = (table, row) => columns[table].map(name => name === 'enabled' ? Number(row[name]) : row[name])
+  const values = (table, row) => columns[table].map(name => row[name])
   const insert = (table, row, rule = '') =>
     run(`INSERT INTO ${table} (${columns[table]}) VALUES (${columns[table].map(() => '?')}) ${rule}`, ...values(table, row))
   const swap = (table, row) => row.rev === 1 ? insert(table, row, 'ON CONFLICT (slot) DO NOTHING') === 1
     : run(`UPDATE ${table} SET ${columns[table].map(name => name + ' = ?')} WHERE slot = ? AND rev = ?`, ...values(table, row), row.slot, row.rev - 1) === 1
-  const profile = row => row && { ...row, enabled: !!row.enabled }
+  const addCommand = row => insert('relay_pin_command', row, 'ON CONFLICT (slot) DO NOTHING') === 1
+  const undo = new Error('undo')
 
   return {
-    profile: async slot => profile(find('relay_pin_profile', slot)),
-    profiles: async organizationId => db.prepare('SELECT * FROM relay_pin_profile WHERE organizationId = ?').all(organizationId).map(profile),
+    profile: async slot => find('relay_pin_profile', slot),
+    profiles: async organizationId => db.prepare('SELECT * FROM relay_pin_profile WHERE organizationId = ?').all(organizationId),
     saveProfile: async row => swap('relay_pin_profile', row),
     counter: async slot => find('relay_pin_counter', slot),
     saveCounter: async row => swap('relay_pin_counter', row),
     grant: async slot => find('relay_pin_grant', slot),
     addGrant: async row => { insert('relay_pin_grant', row) },
-    async takeGrant(slot, use) {
-      db.exec('BEGIN IMMEDIATE')
+    async takeGrant(slot, command) {
       try {
-        const taken = run('DELETE FROM relay_pin_grant WHERE slot = ?', slot) === 1
-        if (taken && use) saveCommand(use)
-        db.exec('COMMIT')
-        return taken
+        return transaction(() => {
+          if (!run('DELETE FROM relay_pin_grant WHERE slot = ?', slot)) return false
+          if (command && !addCommand(command)) throw undo // brings the grant back
+          return true
+        })
       } catch (error) {
-        db.exec('ROLLBACK')
+        if (error === undo) return false
         throw error
       }
     },
+    command: async slot => find('relay_pin_command', slot),
+    addCommand: async row => addCommand(row),
+    finishCommand: async (slot, state, at) => { run("UPDATE relay_pin_command SET state = ?, at = ? WHERE slot = ? AND state = 'started'", state, at, slot) },
+    dropCounters: async about => { run('DELETE FROM relay_pin_counter WHERE about = ?', about) },
     dropGrants: async (organizationId, userId) => { run('DELETE FROM relay_pin_grant WHERE organizationId = ? AND userId = ?', organizationId, userId) },
     setting: async slot => find('relay_pin_setting', slot)?.value ?? null,
     saveSetting: async row => { insert('relay_pin_setting', row, 'ON CONFLICT (slot) DO UPDATE SET value = excluded.value') },
@@ -51,7 +72,7 @@ export function sqlitePinStore(db, saveCommand = () => {}) {
       db.prepare('SELECT * FROM relay_pin_event WHERE organizationId = ? AND at < ? ORDER BY at DESC, rowid DESC LIMIT ?').all(organizationId, before, limit),
     async purge(grantsBefore, countersBefore) {
       run('DELETE FROM relay_pin_grant WHERE expiresAt <= ?', grantsBefore)
-      run('DELETE FROM relay_pin_counter WHERE changedAt < ? AND lockedUntil < ?', countersBefore, countersBefore)
+      run('DELETE FROM relay_pin_counter WHERE total = 0 AND changedAt < ? AND lockedUntil < ?', countersBefore, countersBefore)
     },
   }
 }

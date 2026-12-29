@@ -8,10 +8,14 @@ Relay now has the server part of PIN protection. See [SERVER.md](SERVER.md).
 - `@kryptobaseddev/relay-ui/server`: `createPins` checks PINs, counts failures and gives grants that work once. No framework and no new dependency.
 - `@kryptobaseddev/relay-ui/better-auth`: a plugin with its own tables and endpoints for `HttpGatewayAccess` and `HttpTransport`, and a client plugin for the owner's screens. Better Auth is an optional peer.
 - `@kryptobaseddev/relay-ui/server/testing`: a store in memory, and `checkPinStore`, the rules that every store must keep.
-- `examples/`: a host with Better Auth, SQLite and one simulated lock, and a store in plain SQL.
+- Each command is recorded before the device is called, and ends as done, failed or unknown. A request ID never runs twice.
+- Wrong PINs count for each signed-in person and PIN, for the PIN as a whole, and in total. After 50 in total the PIN is switched off.
+- People can change their own PIN. `onEvent` lets your server alert the owner.
+- A store that cannot undo a half-finished step is refused before the first PIN.
+- `examples/`: a host with Better Auth, SQLite and one simulated lock, and a store in plain SQL for `node:sqlite`, better-sqlite3 and Drizzle on better-sqlite3.
 
-**Unchanged**
-- The browser files are the same as in 1.2.1.
+**Changed**
+- When a server answers a command with 504, the card says that the outcome is not known and asks to look at the device before trying again. Nothing else in the browser files changed.
 
 ## 1.2.1 · 2026-12-29
 
