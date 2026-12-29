@@ -2,7 +2,7 @@
 
 Relay is a React and TypeScript library for exploring home hub interfaces with simulated entities. The 42 card types use four sizes and two rendering modes. The demo has no connection to a home network or device.
 
-**Version 1.2** turns the kit into an installable library. See [Use Relay in your app](LIBRARY.md) and the [roadmap](ROADMAP.md). Version 1.1.0 added centralized PIN access for every card. Start with [Access control](ACCESS.md), see the [release notes](CHANGELOG.md) or [connect the local Git repository to GitHub](VERSIONING.md). Keep the hidden `.git` and `.github` folders when extracting the kit.
+**Version 1.3** adds the [server part of PIN protection](SERVER.md), with a Better Auth plugin. Version 1.2 turned the kit into an installable library. See [Use Relay in your app](LIBRARY.md) and the [roadmap](ROADMAP.md). Version 1.1.0 added centralized PIN access for every card. Start with [Access control](ACCESS.md), see the [release notes](CHANGELOG.md) or [connect the local Git repository to GitHub](VERSIONING.md). Keep the hidden `.git` and `.github` folders when extracting the kit.
 
 ## Start a review
 

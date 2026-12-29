@@ -7,7 +7,7 @@ Relay is a React 19 library. It runs in the browser, renders on a server, and ch
 The package is not on npm yet. Download the `.tgz` file from the GitHub release, keep it in your project and install that file:
 
 ```sh
-npm install ./vendor/kryptobaseddev-relay-ui-1.2.1.tgz
+npm install ./vendor/kryptobaseddev-relay-ui-1.3.0.tgz
 ```
 
 React 19 must be installed in your app.
@@ -29,6 +29,7 @@ import { RelayRoot, PinHost, ConnectedCard, lookup } from '@kryptobaseddev/relay
 - Every style is limited to `.relay` and every token starts with `--relay-`. The full list is at the top of `src/base.css`.
 - `@kryptobaseddev/relay-ui/contract` has the card list, `validate` and `reduce` without any React code. Use it on the server to check the same rules.
 - `@kryptobaseddev/relay-ui/testing` has the in-memory transport for previews and tests.
+- `@kryptobaseddev/relay-ui/server` and `@kryptobaseddev/relay-ui/better-auth` check PINs on your server. They add nothing to the browser files. See [SERVER.md](SERVER.md).
 
 ## Your own cards
 
@@ -45,4 +46,4 @@ Pass your own card object to `reduce`, not its id. Lists such as drives, ports, 
 
 ## Security
 
-The library asks for a PIN and passes it to your server. It never decides. See [ACCESS.md](ACCESS.md) and [TRANSPORT.md](TRANSPORT.md) for the server's duties and [SERVER-PLAN.md](SERVER-PLAN.md) for the planned ready-made server part. The PIN address must be HTTPS. Only localhost may use HTTP. The demo's in-browser PIN store is not part of the package.
+The library asks for a PIN and passes it to your server. It never decides. See [ACCESS.md](ACCESS.md) and [TRANSPORT.md](TRANSPORT.md) for the server's duties and [SERVER.md](SERVER.md) for the ready-made server part. The PIN address must be HTTPS. Only localhost may use HTTP. The demo's in-browser PIN store is not part of the package.

@@ -65,7 +65,7 @@ Dial, slider and color changes preview locally for 250 ms after the last input. 
 
 ## Require a PIN for connected cards
 
-The gallery uses local mock profiles. A connected card uses a separate gateway for verification. This kit includes a client adapter and an example protocol. You provide the server, its authenticated session, an authorized list of profiles and the device integration.
+The gallery uses local mock profiles. A connected card uses a separate gateway for verification. This kit includes a client adapter and an example protocol. The server half is in [SERVER.md](SERVER.md), or write your own from the contract below. You provide the signed-in session and the device integration.
 
 Mount one `PinHost` at the application root. Load the shared styles and create a stable access adapter for the signed-in session. The profile list contains display metadata only. Refresh it from the gateway when users, PIN lengths or lockouts change. Filter out disabled or unauthorized users on the server.
 

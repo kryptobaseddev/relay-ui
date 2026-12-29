@@ -1,5 +1,18 @@
 # Relay release notes
 
+## 1.3.0 · 2026-12-29
+
+Relay now has the server part of PIN protection. See [SERVER.md](SERVER.md).
+
+**New**
+- `@kryptobaseddev/relay-ui/server`: `createPins` checks PINs, counts failures and gives grants that work once. No framework and no new dependency.
+- `@kryptobaseddev/relay-ui/better-auth`: a plugin with its own tables and endpoints for `HttpGatewayAccess` and `HttpTransport`, and a client plugin for the owner's screens. Better Auth is an optional peer.
+- `@kryptobaseddev/relay-ui/server/testing`: a store in memory, and `checkPinStore`, the rules that every store must keep.
+- `examples/`: a host with Better Auth, SQLite and one simulated lock, and a store in plain SQL.
+
+**Unchanged**
+- The browser files are the same as in 1.2.1.
+
 ## 1.2.1 · 2026-12-29
 
 Relay is public. It is free for noncommercial use under the PolyForm Noncommercial License 1.0.0, see [LICENSE](LICENSE). The code is the same as 1.2.0.
