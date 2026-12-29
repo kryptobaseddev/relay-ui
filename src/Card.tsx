@@ -17,8 +17,8 @@ function Numeric({value,send}:{value:number;send:(n:number)=>void}){
  useEffect(()=>set(String(value)),[value])
  return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min="1" max="120" step="1" required aria-label="Minutes" value={draft} onChange={e=>set(e.target.value)}/><small>min</small><button className="btn">Apply</button></form>
 }
-export type CardProps={spec:Spec;size:Size;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void}
-export function HubCard({spec:c,size,state:s,send,wire,inspect}:CardProps){
+export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void}
+export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded}:CardProps){
  const [range,setRange]=useState(24)
  const [slot,setSlot]=useState(0)
  const [confirm,ask]=useState<State|null>(null)
@@ -33,7 +33,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect}:CardProps){
  const f=c.fields[k],value=n(k)
  return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+f.unit} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--pct':(value-f.min!)/(f.max!-f.min!)*100+'%'})}/>
  }
- const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><button key={v} aria-pressed={v===s[k]} onClick={()=>secure?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
+ const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><button key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
  const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options!.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
  const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,n(k)-1),'round',n(k)<=c.fields[k].min!)}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,n(k)+1),'round',n(k)>=c.fields[k].max!)}</div>
@@ -129,7 +129,7 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect}:CardProps){
    const lock=id==='lock',mode=lock?(s.locked?'Locked':'Unlocked'):s.mode==='Disarmed'?'Disarmed':'Armed · '+s.mode
    icon=lock&&!s.locked?'unlock':icon
    glance=metric(mode)
-   main=confirm?<><strong>{lock?(s.locked?'Unlock door?':'Lock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button className="btn" onClick={()=>ask(null)}>Cancel</button><button className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?s.battery+'% battery':s.zones+' zones monitored'}</small>}{lock?<button className="btn" onClick={()=>ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
+   main=confirm?<><strong>{lock?(s.locked?'Unlock door?':'Lock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button className="btn" onClick={()=>ask(null)}>Cancel</button><button className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?s.battery+'% battery':s.zones+' zones monitored'}</small>}{lock?<button className="btn" onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
    extra=detail(s.area,lock?s.battery+'% battery':s.zones+' zones')
    break
  }

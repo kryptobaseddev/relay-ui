@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { GatewayAccess } from './GatewayAccess'
 import { HubCard } from './Card'
-import { reduce, validate, type Size, type Spec } from './catalog'
+import { commands, reduce, validate, type Size, type Spec } from './catalog'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
 
 export type ConnectedCardProps = {
   transport: Transport
+  secure?: boolean
+  access?: GatewayAccess
   entityId: string
   spec: Spec
   size: Size
@@ -12,13 +15,18 @@ export type ConnectedCardProps = {
   inspect?: () => void
 }
 
-type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec'>
+type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access'>
 type View = {
   source: Source
   snapshot?: Snapshot
   preview?: State
   saving: boolean
   error?: string
+  gate?: {
+    opening: boolean
+    unlock?: () => Promise<void>
+    hide: () => void
+  }
   send: (action: string, args: State) => void
 }
 
@@ -26,7 +34,7 @@ type View = {
 const continuous = new Set(['setBrightness', 'setColor', 'setTemperature', 'setVolume', 'setPosition', 'seek', 'setTarget'])
 
 function connect(source: Source, render: (view: View) => void) {
-  const { transport, entityId, spec } = source
+  const { transport, entityId, spec, secure, access } = source
   const controller = new AbortController()
   const { signal } = controller
   let unsubscribe: (() => void) | undefined
@@ -34,11 +42,66 @@ function connect(source: Source, render: (view: View) => void) {
   let current: Snapshot | undefined
   let preview: State | undefined
   let saving = false
+  let pending: AbortController | undefined
+  const gated = secure && (spec.id === 'camera' || commands(spec).length === 0)
+  const doc = typeof document === 'undefined' ? undefined : document
+  let opening: AbortController | undefined
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  let until = 0
+
+  function clearView() {
+    clearTimeout(timer)
+    clearTimeout(expiry)
+    opening?.abort()
+    pending?.abort()
+    opening = pending = undefined
+    current = preview = undefined
+    saving = false
+    until = 0
+  }
+
+  function hide() {
+    if (signal.aborted) return
+    clearView()
+    display()
+  }
+
+  function visibility() {
+    if (doc?.hidden || (until && Date.now() >= until)) hide()
+  }
+
+  async function unlock() {
+    if (!access?.openView || signal.aborted || doc?.hidden || current || opening) return
+    const attempt = new AbortController()
+    opening = attempt
+    display()
+    try {
+      const result = await access.openView(entityId, attempt.signal)
+      if (attempt.signal.aborted) return
+      opening = undefined
+      if (!result || doc?.hidden) return hide()
+      if (!Number.isSafeInteger(result.revision) || result.revision < 0 ||
+          !Number.isFinite(Date.parse(result.at))) throw new Error('Invalid view snapshot.')
+      // A camera command may refresh the visible data but never extends this deadline.
+      until = Date.now() + 60_000
+      expiry = setTimeout(hide, 60_000)
+      receive(result)
+    } catch (error) {
+      if (!attempt.signal.aborted) fail(error)
+    }
+  }
 
   function close() {
     if (signal.aborted) return
     controller.abort()
-    clearTimeout(timer)
+    if (gated) {
+      doc?.removeEventListener('visibilitychange', visibility)
+      doc?.defaultView?.removeEventListener('pagehide', hide)
+      clearView()
+    } else {
+      pending?.abort()
+      clearTimeout(timer)
+    }
     unsubscribe?.()
   }
 
@@ -56,8 +119,10 @@ function connect(source: Source, render: (view: View) => void) {
     const snapshot = current
     render({
       source, snapshot, preview, saving,
+      gate: gated ? { opening: !!opening, unlock: access?.openView ? unlock : undefined, hide } : undefined,
       send(action, args) {
-        if (signal.aborted || saving || !snapshot) return
+        if (signal.aborted || saving || !snapshot || (secure && !access)) return
+        if (gated && (doc?.hidden || Date.now() >= until)) return hide()
         if (snapshot !== current) return fail(new TransportError(409, 'Stale view'))
         try {
           // The catalog reducer checks the allowed action, arguments and resulting state.
@@ -79,6 +144,14 @@ function connect(source: Source, render: (view: View) => void) {
     if (signal.aborted || (current && snap.revision <= current.revision)) return
     try {
       validate(spec, snap.state)
+      // A newer authoritative revision supersedes a pending secure prompt.
+      // An acknowledgment can arrive over the subscription before the HTTP reply.
+      if (pending) {
+        pending.abort()
+        pending = undefined
+        saving = false
+        preview = undefined
+      }
       current = snap
       if (preview && !saving) return fail(new TransportError(409, 'Draft superseded'))
       preview = undefined
@@ -88,23 +161,45 @@ function connect(source: Source, render: (view: View) => void) {
 
   async function commit(base: Snapshot, action: string, args: State) {
     if (signal.aborted || saving) return
+    if (gated && (doc?.hidden || Date.now() >= until)) return hide()
     if (base !== current) return fail(new TransportError(409, 'Draft superseded'))
+    if (secure && !access) return fail(new Error('Protected writes require a gateway.'))
+    const request = secure ? new AbortController() : undefined
+    pending = request
     saving = true
     display()
     try {
-      const ack = await transport.send(entityId, {
-        action, args, expectedRevision: base.revision, requestId: crypto.randomUUID(),
-      }, signal)
-      if (signal.aborted) return
+      const command = { action, args, expectedRevision: base.revision, requestId: crypto.randomUUID() }
+      const ack = secure
+        ? await access!.send(entityId, command, request!.signal)
+        : await transport.send(entityId, command, signal)
+      if (signal.aborted || request?.signal.aborted) return
+      if (gated && (doc?.hidden || Date.now() >= until)) return hide()
+      pending = undefined
+      if (ack === null) {
+        saving = false
+        preview = undefined
+        display()
+        return
+      }
       if (ack.revision <= base.revision) throw new Error('Missing revision for the accepted change.')
       saving = false
       preview = undefined
       // A subscription may already have delivered the acknowledgment or a newer revision.
       if (current && current.revision >= ack.revision) display()
       else receive(ack)
-    } catch (error) { fail(error) }
+    } catch (error) {
+      if (!request?.signal.aborted) fail(error)
+    }
   }
 
+  if (gated) {
+    // Never start an unprotected subscription or retrieve hidden values ahead of approval.
+    doc?.addEventListener('visibilitychange', visibility)
+    doc?.defaultView?.addEventListener('pagehide', hide)
+    display()
+    return close
+  }
   try {
     // Both supplied transports deliver an initial snapshot, including on reconnect.
     unsubscribe = transport.subscribe(entityId, receive, fail)
@@ -114,27 +209,41 @@ function connect(source: Source, render: (view: View) => void) {
 }
 
 /** Bind one catalog card to a device. Keep the transport and spec stable across renders. */
-export function ConnectedCard({ transport, entityId, spec, size, wire, inspect }: ConnectedCardProps) {
+export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, secure, access }: ConnectedCardProps) {
   const [attempt, retry] = useState(0)
-  const source = useMemo(() => ({ transport, entityId, spec }), [transport, entityId, spec, attempt])
+  const source = useMemo(() => ({ transport, entityId, spec, secure, access }), [transport, entityId, spec, secure, access, attempt])
   const [view, setView] = useState<View>()
   useEffect(() => connect(source, setView), [source])
 
-  if (view?.source !== source || (!view.snapshot && !view.error)) {
+  if (view?.source !== source || (!view.snapshot && !view.error && !view.gate)) {
     return <div role="status">Loading {spec.label}…</div>
   }
-  const { snapshot, preview, saving, error, send } = view
+  const { snapshot, preview, saving, error, send, gate } = view
+  if (gate && !snapshot) {
+    return <article className={'card ' + size} aria-label={spec.label + ' protected'} aria-busy={gate.opening}>
+      <strong>{spec.label}</strong>
+      {gate.unlock
+        ? <button type="button" className="btn" disabled={gate.opening} onClick={gate.unlock}>
+            {gate.opening ? 'Authorizing…' : 'Unlock view'}
+          </button>
+        : <span role="status">Protected view unavailable.</span>}
+    </article>
+  }
   // A confirmation belongs to one specific revision. Reset it if the device changes.
   const resetOnUpdate = spec.id === 'lock' || spec.id === 'alarm' || spec.id === 'number'
   return <div aria-busy={saving}>
-    {snapshot && <div inert={saving || !!error}>
-      <HubCard key={resetOnUpdate ? snapshot.revision : spec.id}
+    {snapshot && <div inert={saving || !!error || (secure && !access)}>
+      <HubCard pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
-        send={send} wire={wire} inspect={inspect} />
+        send={send} wire={wire} inspect={gate ? undefined : inspect} />
+    </div>}
+    {gate && <div className="spread">
+      <small>Private snapshot · 60 seconds</small>
+      <button type="button" className="btn" onClick={gate.hide}>Hide now</button>
     </div>}
     {error ? <div role="alert">
       <p>{snapshot ? 'Last known state. ' : ''}{error}</p>
       <button type="button" className="btn" onClick={() => retry(n => n + 1)}>Reconnect</button>
-    </div> : <div role="status">{saving ? 'Saving…' : preview ? 'Preview' : ''}</div>}
+    </div> : <div role="status">{secure && !access ? 'Protected writes require a gateway.' : saving ? (secure ? 'Authorizing…' : 'Saving…') : preview ? 'Preview' : ''}</div>}
   </div>
 }

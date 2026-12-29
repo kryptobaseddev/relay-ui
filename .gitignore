@@ -3,3 +3,14 @@ dist/
 .sites-runtime/
 .DS_Store
 *.log
+
+# Local guide rendering
+guide/print.html
+guide/tiles/
+guide/Relay-Card-Guide.pdf
+__pycache__/
+.env*
+*.pem
+*.key
+
+.guide-env/

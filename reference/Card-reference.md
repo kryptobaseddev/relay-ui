@@ -19,6 +19,10 @@ The API below is a proposed adapter boundary. Every read returns a full snapshot
 
 Check the transport guide for reconnection, error handling and device authorization. The JSON export contains the full set of example envelopes.
 
+## PIN protection
+
+Every card accepts a secure flag. Door lock and Alarm panel start protected. The owner controls these flags and retry policy. PINs are personal 4, 6 or 8 digit strings. Three unsuccessful checks cause a 30-second cooldown by default. Use the access guide for user management, event tracking, connection rules and options.
+
 ## Index
 
 | Category | Components |
@@ -39,6 +43,8 @@ Check the transport guide for reconnection, error handling and device authorizat
 ### Binary switch · `toggle`
 
 Switch a two-state relay. The command carries the desired state, so a repeated value is unambiguous.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -80,6 +86,8 @@ Switch a two-state relay. The command carries the desired state, so a repeated v
 
 Move a cover to a percent-open position. Presets offer fully open, halfway and closed positions.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Position | Range | Presets | Location and mechanism |
@@ -118,6 +126,8 @@ Move a cover to a percent-open position. Presets offer fully open, halfway and c
 
 Increment or decrement the number of guests. Reset the count to zero when the room is empty.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Count | Stepper | Reset | Limit and room |
@@ -153,6 +163,8 @@ Increment or decrement the number of guests. Reset the count to zero when the ro
 ### Numeric input · `number`
 
 Enter a whole number and commit with Apply or Enter. Invalid values stay local until corrected.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -191,6 +203,8 @@ Enter a whole number and commit with Apply or Enter. Invalid values stay local u
 ### Segmented tabs · `tabs`
 
 Choose exactly one occupancy preset. The panel explains which automation policy will apply.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -231,6 +245,8 @@ Choose exactly one occupancy preset. The panel explains which automation policy 
 ### Thermostat · `thermostat`
 
 Adjust a single HVAC setpoint in one-degree steps. The mode control switches between heating, cooling, automatic and idle operation.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -274,6 +290,8 @@ Adjust a single HVAC setpoint in one-degree steps. The mode control switches bet
 
 Turn a ceiling fan on and select one of three speeds. Switching off keeps the speed preset.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Power | Speed selector | Fan speed | Direction |
@@ -314,6 +332,8 @@ Turn a ceiling fan on and select one of three speeds. Switching off keeps the sp
 
 Monitor relative humidity against a target band. Readings outside the band are flagged.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Reading | Band marker | Target limits | Sensor and temperature |
@@ -348,6 +368,8 @@ Monitor relative humidity against a target band. Readings outside the band are f
 
 Compare a sensor index with three display bands. The demo groups values into good, moderate and high.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Index | Band marker | Band labels | Particulate and CO₂ levels |
@@ -379,6 +401,8 @@ Compare a sensor index with three display bands. The demo groups values into goo
 ### Dimmable light · `light`
 
 Switch a light group on or off, dim it, or choose a color. The last nonzero brightness is restored when switching back on.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -420,6 +444,8 @@ Switch a light group on or off, dim it, or choose a color. The last nonzero brig
 
 Tune the lamp from warm amber to cool daylight. Switching off preserves the current temperature.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Temperature | Warmth slider | Warm and cool limits | Power and location |
@@ -458,6 +484,8 @@ Tune the lamp from warm amber to cool daylight. Switching off preserves the curr
 ### Scene selector · `scenes`
 
 Recall a named lighting preset for a group of fixtures. The selected preset remains highlighted.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -499,6 +527,8 @@ Recall a named lighting preset for a group of fixtures. The selected preset rema
 
 Read instantaneous demand with a time-series area chart. Compare with the previous period. The time selector changes the visible window.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Current load | Trend | History and range | Peak and average |
@@ -527,6 +557,8 @@ Read instantaneous demand with a time-series area chart. Compare with the previo
 
 Compare hourly production totals in a column chart. Each bar is one interval of energy generation.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Daily yield | Hourly bars | Time axis | Peak and panel count |
@@ -554,6 +586,8 @@ Compare hourly production totals in a column chart. Each bar is one interval of 
 ### Battery level · `battery`
 
 Read remaining charge, power direction and available energy. Charge is divided into ten segments.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -586,6 +620,8 @@ Read remaining charge, power direction and available energy. Charge is divided i
 ### Smart outlet · `outlet`
 
 Switch a metered outlet and compare active power with the energy already consumed today.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -631,6 +667,8 @@ Switch a metered outlet and compare active power with the energy already consume
 
 Compare used and free space on a storage pool. Each colored section represents one workload, proportional to the total capacity.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Used space | Allocation bar | Category legend | Free space and utilization |
@@ -663,6 +701,8 @@ Compare used and free space on a storage pool. Each colored section represents o
 
 Spot a degraded disk in a four-bay pool. Select a bay for its health and temperature reading.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Health | Bay strip | Drive telemetry | RAID and capacity |
@@ -694,6 +734,8 @@ Spot a degraded disk in a four-bay pool. Select a bay for its health and tempera
 ### Backup job · `backup`
 
 Run a backup immediately or pause and resume the current job. Progress completes in the simulator.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -737,6 +779,8 @@ Run a backup immediately or pause and resume the current job. Progress completes
 
 Compare utilization across three logical volumes on the same percent scale.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Highest usage | Bar comparison | Labeled volumes | Pool and redundancy |
@@ -769,6 +813,8 @@ Compare utilization across three logical volumes on the same percent scale.
 
 Compare receive and transmit rates on a shared time axis. Both series use the same vertical scale.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Downlink | Dual trace | Directional rates and range | Peak rates |
@@ -796,6 +842,8 @@ Compare receive and transmit rates on a shared time axis. Both series use the sa
 ### Switch ports · `switch`
 
 Check an eight-port switch at a glance. Select a port to inspect its negotiated link speed and link state.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -826,6 +874,8 @@ Check an eight-port switch at a glance. Select a port to inspect its negotiated 
 ### Router status · `router`
 
 Review uplink health, connected devices, network address and router uptime.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -862,6 +912,8 @@ Review uplink health, connected devices, network address and router uptime.
 ### Wi-Fi access · `wifi`
 
 Toggle the guest network without revealing credentials. See the current radio and connected client count.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -905,6 +957,8 @@ Toggle the guest network without revealing credentials. See the current radio an
 
 Look for response-time spikes in recent measurements. The chart window can be narrowed without sending a device command.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Last ping | Sparkline | History and range | Jitter and loss |
@@ -936,6 +990,8 @@ Look for response-time spikes in recent measurements. The chart window can be na
 ### Camera feed · `camera`
 
 Preview a camera with a privacy shutter. The simulator uses an original still image. Expand for inspection or switch privacy on to hide the frame.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds and each change needs another PIN check.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -975,7 +1031,9 @@ Preview a camera with a privacy shutter. The simulator uses an original still im
 
 ### Alarm panel · `alarm`
 
-Set home or away protection, or disarm the system. Confirm the target mode before sending a change.
+Set home or away protection, or disarm the system. Use a PIN to confirm arming or disarming. Unsecured mode uses inline confirmation.
+
+**Secure** On by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1013,7 +1071,9 @@ Set home or away protection, or disarm the system. Confirm the target mode befor
 
 ### Door lock · `lock`
 
-Check the bolt and confirm a lock or unlock action. The simulator does not accept credentials.
+Check the bolt and confirm locking or unlocking with a PIN. When security is off, use inline confirmation.
+
+**Secure** On by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1053,6 +1113,8 @@ Check the bolt and confirm a lock or unlock action. The simulator does not accep
 
 Show the open or closed state of an entry contact and how long it has been in that state.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Contact | State duration | Last transition | Signal and battery |
@@ -1087,6 +1149,8 @@ Show the open or closed state of an entry contact and how long it has been in th
 
 Review movement across twelve five-minute intervals. Brighter blocks indicate more detections.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Presence | Activity strip | Last detection | Battery and interval |
@@ -1120,6 +1184,8 @@ Review movement across twelve five-minute intervals. Brighter blocks indicate mo
 ### Media player · `player`
 
 Control the selected speaker, seek within a track and step through a sample queue. Playback advances a simulated clock with no audio output.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1166,6 +1232,8 @@ Control the selected speaker, seek within a track and step through a sample queu
 
 Adjust volume or mute the output without changing its stored level.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Volume | Level | Mute and range | Source and speaker group |
@@ -1206,6 +1274,8 @@ Adjust volume or mute the output without changing its stored level.
 ### Input selector · `source`
 
 Switch entertainment sources or power down the display. Inputs remain selectable when powered on.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1250,6 +1320,8 @@ Switch entertainment sources or power down the display. Inputs remain selectable
 
 Review a pending request and approve or deny it once. Reset the sample in the inspector to repeat the flow.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Decision | Decision controls | Item and requester | Request ID and format |
@@ -1292,6 +1364,8 @@ Review a pending request and approve or deny it once. Reset the sample in the in
 
 Track a transfer, pause or resume it, and see the estimated time remaining. The simulator advances locally while running.
 
+**Secure** Off by default. When enabled, a PIN confirms each change.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Completion | Progress and pause | Transfer rate and ETA | Transferred and total |
@@ -1333,6 +1407,8 @@ Track a transfer, pause or resume it, and see the estimated time remaining. The 
 ### Job queue · `queue`
 
 Pause or resume a group of jobs. The active job and two waiting items are listed in processing order.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1377,6 +1453,8 @@ Pause or resume a group of jobs. The active job and two waiting items are listed
 ### Checklist · `task`
 
 Complete individual steps of a routine. Progress is derived from the three checkboxes.
+
+**Secure** Off by default. When enabled, a PIN confirms each change.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1424,6 +1502,8 @@ Complete individual steps of a routine. Progress is derived from the three check
 
 Inspect utilization across CPU cores. Bars compare individual cores, with the mean shown as the headline value.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Average | Core bars | Core labels | Clock and temperature |
@@ -1453,6 +1533,8 @@ Inspect utilization across CPU cores. Bars compare individual cores, with the me
 ### Memory ring · `memory`
 
 Compare allocated and available memory with a proportional ring and exact values.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1484,6 +1566,8 @@ Compare allocated and available memory with a proportional ring and exact values
 
 Track thermal excursions using a line chart with an adjustable time window. A warning appears at the configured limit.
 
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
+
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
 | Temperature | Sparkline | Alarm limit and history | Minimum and maximum |
@@ -1511,6 +1595,8 @@ Track thermal excursions using a line chart with an adjustable time window. A wa
 ### Service status · `health`
 
 Scan independent service checks. The summary counts passing checks and flags a degraded service.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |
@@ -1545,6 +1631,8 @@ Scan independent service checks. The summary counts passing checks and flags a d
 ### Event list · `logs`
 
 Inspect recent messages from a hub. The most recent item is listed first. The event log in the main navigation separately traces simulator commands.
+
+**Secure** Off by default. When enabled, a PIN unlocks the view for 60 seconds.
 
 | Small | Compact | Medium | Large |
 | --- | --- | --- | --- |

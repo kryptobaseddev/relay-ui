@@ -1,5 +1,32 @@
 {
   "version": 1,
+  "release": "1.1.0",
+  "access": {
+    "pinLengths": [
+      4,
+      6,
+      8
+    ],
+    "pinFormat": "digit string",
+    "setup": "enter twice",
+    "roles": [
+      "Owner",
+      "Member"
+    ],
+    "attempts": {
+      "default": 3,
+      "min": 1,
+      "max": 10
+    },
+    "retrySeconds": {
+      "default": 30,
+      "min": 1,
+      "max": 3600
+    },
+    "readWindowSeconds": 60,
+    "grantPath": "/api/entities/{id}/grants",
+    "credentials": "Verify at the gateway. Never include PINs in entity state or action arguments."
+  },
   "endpoint": "/api/entities/{id}",
   "protocol": {
     "read": "GET a full snapshot",
@@ -99,6 +126,12 @@
           "access": "read-write"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/thermostat",
       "commands": "/api/entities/thermostat/commands",
       "example": {
@@ -187,6 +220,12 @@
           "constraint": "#RRGGBB",
           "access": "read-write"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/light",
       "commands": "/api/entities/light/commands",
@@ -308,6 +347,12 @@
           "constraint": "-100–1000 % · step 0.1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/power",
       "commands": null,
@@ -454,6 +499,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": true
+      },
       "read": "/api/entities/camera",
       "commands": "/api/entities/camera/commands",
       "example": {
@@ -543,6 +594,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/storage",
       "commands": null,
       "example": {
@@ -629,6 +686,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/player",
       "commands": "/api/entities/player/commands",
@@ -780,6 +843,12 @@
           "access": "read",
           "length": 30
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/traffic",
       "commands": null,
@@ -978,6 +1047,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/request",
       "commands": "/api/entities/request/commands",
       "example": {
@@ -1073,6 +1148,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/download",
       "commands": "/api/entities/download/commands",
       "example": {
@@ -1111,7 +1192,7 @@
       "label": "Home alarm",
       "icon": "shield",
       "accent": "#50ddac",
-      "description": "Set home or away protection, or disarm the system. Confirm the target mode before sending a change.",
+      "description": "Set home or away protection, or disarm the system. Use a PIN to confirm arming or disarming. Unsecured mode uses inline confirmation.",
       "anatomy": [
         "Mode",
         "Change mode",
@@ -1150,6 +1231,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": true,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/alarm",
       "commands": "/api/entities/alarm/commands",
@@ -1233,6 +1320,12 @@
           "constraint": "-40–150 °C · step 1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/cpu",
       "commands": null,
@@ -1322,6 +1415,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/switch",
       "commands": null,
       "example": {
@@ -1406,6 +1505,12 @@
           "constraint": "Forward / Reverse",
           "access": "read-write"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/fan",
       "commands": "/api/entities/fan/commands",
@@ -1517,6 +1622,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/humidity",
       "commands": null,
       "example": {
@@ -1588,6 +1699,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/air",
       "commands": null,
       "example": {
@@ -1648,6 +1765,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/warmth",
       "commands": "/api/entities/warmth/commands",
@@ -1732,6 +1855,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/scenes",
       "commands": "/api/entities/scenes/commands",
       "example": {
@@ -1810,6 +1939,12 @@
           "constraint": "1–1000 · step 1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/solar",
       "commands": null,
@@ -1920,6 +2055,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/battery",
       "commands": null,
       "example": {
@@ -1999,6 +2140,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/outlet",
       "commands": "/api/entities/outlet/commands",
@@ -2088,6 +2235,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/raid",
       "commands": null,
@@ -2185,6 +2338,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/backup",
       "commands": "/api/entities/backup/commands",
       "example": {
@@ -2258,6 +2417,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/volumes",
       "commands": null,
@@ -2347,6 +2512,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/router",
       "commands": null,
       "example": {
@@ -2426,6 +2597,12 @@
           "constraint": "true / false",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/wifi",
       "commands": "/api/entities/wifi/commands",
@@ -2534,6 +2711,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/latency",
       "commands": null,
       "example": {
@@ -2617,7 +2800,7 @@
       "label": "Front door",
       "icon": "lock",
       "accent": "#50ddac",
-      "description": "Check the bolt and confirm a lock or unlock action. The simulator does not accept credentials.",
+      "description": "Check the bolt and confirm locking or unlocking with a PIN. When security is off, use inline confirmation.",
       "anatomy": [
         "Bolt",
         "Lock action",
@@ -2651,6 +2834,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": true,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/lock",
       "commands": "/api/entities/lock/commands",
@@ -2738,6 +2927,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/contact",
       "commands": null,
       "example": {
@@ -2822,6 +3017,12 @@
           "constraint": "0–100 % · step 1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/motion",
       "commands": null,
@@ -2919,6 +3120,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/volume",
       "commands": "/api/entities/volume/commands",
       "example": {
@@ -3006,6 +3213,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/source",
       "commands": "/api/entities/source/commands",
@@ -3111,6 +3324,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/queue",
       "commands": "/api/entities/queue/commands",
       "example": {
@@ -3197,6 +3416,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/task",
       "commands": "/api/entities/task/commands",
@@ -3290,6 +3515,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/toggle",
       "commands": "/api/entities/toggle/commands",
       "example": {
@@ -3361,6 +3592,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
+      },
       "read": "/api/entities/slider",
       "commands": "/api/entities/slider/commands",
       "example": {
@@ -3422,6 +3659,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/counter",
       "commands": "/api/entities/counter/commands",
@@ -3489,6 +3732,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/number",
       "commands": "/api/entities/number/commands",
@@ -3559,6 +3808,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": false,
+        "protectWrites": true
       },
       "read": "/api/entities/tabs",
       "commands": "/api/entities/tabs/commands",
@@ -3635,6 +3890,12 @@
           "constraint": "0–10000 GB · step 0.1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/memory",
       "commands": null,
@@ -3714,6 +3975,12 @@
           "constraint": "1–120 °C · step 1",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/thermal",
       "commands": null,
@@ -3836,6 +4103,12 @@
           "access": "read"
         }
       },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
+      },
       "read": "/api/entities/health",
       "commands": null,
       "example": {
@@ -3908,6 +4181,12 @@
           "constraint": "1–128 characters",
           "access": "read"
         }
+      },
+      "security": {
+        "configurable": true,
+        "defaultSecure": false,
+        "protectView": true,
+        "protectWrites": false
       },
       "read": "/api/entities/logs",
       "commands": null,

@@ -78,7 +78,7 @@ card('download','Download progress','workflow','Downloads','download',blue,
  'Completion|Progress and pause|Transfer rate and ETA|Transferred and total',{
  file:field('Studio archive.zip','File name'),running:toggle(true,'Transfer active','setRunning'),progress:pct(64,'Transfer completion'),rate:num(18.5,'Running rate','MB/s',0.1,10000,0.1),total:num(128,'Total file size','GB',0.1,100000,0.1)}),
 card('alarm','Alarm panel','security','Home alarm','shield',green,
- 'Set home or away protection, or disarm the system. Confirm the target mode before sending a change.',
+ 'Set home or away protection, or disarm the system. Use a PIN to confirm arming or disarming. Unsecured mode uses inline confirmation.',
  'Mode|Change mode|Protection status|Zone count and location',{
  mode:pick('Home','Protection mode','Home|Away|Disarmed','setMode'),zones:num(8,'Monitored zones','',1,100),area:field('Main house','Alarm partition')}),
 card('cpu','CPU utilization','diagnostics','Processor','cpu',violet,
@@ -147,7 +147,7 @@ card('latency','Latency chart','network','WAN latency','activity',gold,
  history:samples([13,12,15,9,16,13,12,17,15,22,18,15,11,12,18,42,14,13,11,10,15,18,15,13,12,13,16,12],'24-hour ping','ms'),loss:pct(0,'Packet loss'),jitter:num(2.3,'Observed jitter','ms',0,1000,0.1)}),
 
 card('lock','Door lock','security','Front door','lock',green,
- 'Check the bolt and confirm a lock or unlock action. The simulator does not accept credentials.',
+ 'Check the bolt and confirm locking or unlocking with a PIN. When security is off, use inline confirmation.',
  'Bolt|Lock action|Verification|Battery and location',{
  locked:toggle(true,'Bolt engaged','setLocked'),battery:pct(89,'Lock battery'),area:field('Entry','Door location')}),
 card('contact','Contact sensor','security','Garage door','door',blue,

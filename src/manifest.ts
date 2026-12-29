@@ -13,7 +13,13 @@ export function sampleValue(field:Field) {
 
 export function manifest(selection:Spec[]=cards){
   return {
-    version:1,
+    version:1,release:'1.1.0',
+    access:{
+      pinLengths:[4,6,8], pinFormat:'digit string',setup:'enter twice',roles:['Owner','Member'],
+      attempts:{default:3,min:1,max:10},retrySeconds:{default:30,min:1,max:3600},
+      readWindowSeconds:60,grantPath:'/api/entities/{id}/grants',
+      credentials:'Verify at the gateway. Never include PINs in entity state or action arguments.'
+    },
     endpoint:'/api/entities/{id}',
     protocol:{
       read:'GET a full snapshot',
@@ -30,7 +36,10 @@ export function manifest(selection:Spec[]=cards){
         ...(Array.isArray(f.initial)?{length:f.initial.length}:{})
       }]))
       return {
-        ...c,fields,read:path,commands:writable.length?path+'/commands':null,example:seed[c.id],
+        ...c,fields,security:{
+          configurable:true,defaultSecure:c.id==='lock'||c.id==='alarm',
+          protectView:!writable.length||c.id==='camera',protectWrites:writable.length>0
+        },read:path,commands:writable.length?path+'/commands':null,example:seed[c.id],
         snapshot:{revision:0,at:'2026-01-01T12:00:00.000Z',state:seed[c.id]},
         commandExamples:writable.map(([key,f])=>({
           action:f.write!,args:{[key]:sampleValue(f)},expectedRevision:0,requestId:'example-'+c.id+'-'+key

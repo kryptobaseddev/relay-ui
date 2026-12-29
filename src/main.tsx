@@ -1,4 +1,7 @@
 import {useEffect,useState,useRef,type CSSProperties} from 'react'
+import {AccessPanel,SecureToggle} from './AccessPanel'
+import {authorize,useVault,lockViews} from './access'
+import {PinHost,pinShowing} from './PinPad'
 import {createRoot} from 'react-dom/client'
 import {Icon} from './Icon'
 import {groups,lookup,commands,cards,type Category,sizes,type Size} from './catalog'
@@ -17,7 +20,7 @@ function Logo(){
  </svg>Relay</div>
 }
 function Studio(){
- const [page,view]=useState(Number(p.get('page'))===1?1:0)
+ const [page,view]=useState([1,3].includes(Number(p.get('page')))?Number(p.get('page')):0)
  const [section,choose]=useState(is(labels,initialGroup)?initialGroup!:'all')
  const [filter,search]=useState(p.get('q')||'')
  const [wire,toggle]=useState(p.get('wire')==='1')
@@ -31,12 +34,15 @@ function Studio(){
  const [epoch,bump]=useState(0)
  const input=useRef<HTMLInputElement>(null)
  const events=useEvents()
+ const v=useVault()
+ const protectedCount=cards.filter(c=>v.isSecure(c.id)).length
  useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('relay-theme',theme);localStorage.setItem('relay-fav',fav.join(','))}catch{}},[theme,fav])
  function go(i:number){view(i);menu(false);window.scrollTo(0,0)}
  function pick(k:string){choose(k);search('');go(0)}
  function inspect(id:string,api=false){select(id);setMode(api)}
  useEffect(()=>{
   function key(e:KeyboardEvent){
+   if(pinShowing())return
    if(e.key==='Escape')menu(false)
    if(!selected&&!panel&&(e.key==='/'||((e.metaKey||e.ctrlKey)&&e.key==='k'))&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName||'')){
     e.preventDefault();go(0);setTimeout(()=>input.current?.focus())
@@ -45,7 +51,7 @@ function Studio(){
   document.addEventListener('keydown',key);return ()=>document.removeEventListener('keydown',key)
  },[selected,panel])
  const params=new URLSearchParams({group:section,size,theme})
- if(page===1)params.set('page','1')
+ if(page===1||page===3)params.set('page',String(page))
  if(selected){params.set('id',selected);params.set('api',contract?'1':'0')}
  if(filter)params.set('q',filter)
  if(wire)params.set('wire','1')
@@ -81,6 +87,7 @@ function Studio(){
   <h4>Library</h4>
   {item('all','grid',cards.length)}
   {item('favorites','star',fav.length)}
+  <button className={'side-link '+(page===3?'current':'')} onClick={()=>go(3)} aria-label="Access control"><Icon name="shield" size={18}/><span>Access control</span><small>{protectedCount}</small></button>
   <div className="rule"/>
   <h4>Categories</h4>
   {Object.entries(groups).map(([k,[,icon]])=>item(k,icon,cards.filter(c=>c.category===k).length))}
@@ -88,7 +95,7 @@ function Studio(){
   <div className="status spread"><div><div className="row"><i className="dot"/>Simulator</div><small>Local mock data</small></div><Tool icon="refresh" label="Reset simulator" act={()=>{show('reset');menu(false)}}/></div>
  </aside>
  <main>
-  {page===1?<Docs open={k=>inspect(k,true)}/>:page===2?<Events go={()=>pick('all')}/>:<>
+  {page===3?<AccessPanel/>:page===1?<Docs open={k=>inspect(k,true)}/>:page===2?<Events go={()=>pick('all')}/>:<>
   <div className="toolbar spread">
    <div className="row title"><h1>{labels[section]}</h1><span>{matches.length}</span></div>
    <div className="row tools"><ViewToggle wire={wire} toggle={toggle}/><div className="divider"/><Sizes size={size} set={resize}/></div>
@@ -98,7 +105,7 @@ function Studio(){
     <DemoCard spec={c} size={size} wire={wire} inspect={()=>inspect(c.id)}/>
     <div className="caption spread">
      <button onClick={()=>inspect(c.id)} className="open-card" title={'Compare '+c.title+' sizes'}><span className="truncate">{c.title}</span><Icon name="expand" size={14}/></button>
-     <div className="row"><Tool icon="star" label={(fav.includes(c.id)?'Unfavorite ':'Favorite ')+c.title} active={fav.includes(c.id)} act={()=>saveFav(fav.includes(c.id)?fav.filter(k=>k!==c.id):[...fav,c.id])}/><Tool icon="code" label={c.title+' I/O contract'} act={()=>inspect(c.id,true)}/></div>
+     <div className="row"><SecureToggle c={c} compact/><Tool icon="star" label={(fav.includes(c.id)?'Unfavorite ':'Favorite ')+c.title} active={fav.includes(c.id)} act={()=>saveFav(fav.includes(c.id)?fav.filter(k=>k!==c.id):[...fav,c.id])}/><Tool icon="code" label={c.title+' I/O contract'} act={()=>inspect(c.id,true)}/></div>
     </div>
    </div>)}
   </div>:<div className="empty"><Icon name={filter?'search':'star'} size={32}/><h2>{filter?'No matches':'No favorites yet'}</h2><p>{filter?'Try another name, field or action.':'Use the star under any card to save it here.'}</p><button className="btn" onClick={()=>pick('all')}>View all cards</button></div>}
@@ -106,14 +113,14 @@ function Studio(){
  </main>
  {selected&&<Inspector c={lookup[selected]} initial={size} wire={wire} api={contract} close={()=>select('')}/>}
  {panel==='share'&&<Modal title="Share library" close={()=>show('')}>
-  <div className="modal-scroll sharing"><p>Send the standalone HTML to anyone. It includes the interactive library, four sizes and all contracts. It opens offline with fresh mock data.</p>
+  <div className="modal-scroll sharing"><p>Send the standalone HTML to anyone. It includes the interactive library, four sizes and all contracts. It opens offline with fresh mock data. PINs, users, access settings and activity stay out of the export.</p>
    <button className="btn primary" onClick={download}><Icon name="download" size={18}/>Download interactive HTML</button>
    <h3>Developer handoff</h3><p>Export the card specifications with layout rules, sample inputs, endpoints and command names.</p>
    <button className="btn" onClick={()=>exportManifest()}><Icon name="code" size={18}/>Download JSON catalog</button>
    {location.protocol!=='file:'&&<><h3>Link to this view</h3><p>Links keep the view settings. Access follows the site’s privacy settings. Favorites stay on each browser.</p><Copy text={location.href} title="Copy view link"/></>}
   </div></Modal>}
- {panel==='reset'&&<Modal title="Reset simulator?" close={()=>show('')}><div className="modal-scroll"><p>Restore every sample and clear the session log. Favorites and display settings will stay.</p><div className="row"><button className="btn" onClick={()=>show('')}>Cancel</button><button className="btn primary" onClick={()=>{reset();bump(epoch+1);show('')}}>Reset simulator</button></div></div></Modal>}
+ {panel==='reset'&&<Modal title="Reset simulator?" close={()=>show('')}><div className="modal-scroll"><p>Restore every sample and clear the session log. PIN users, access settings, activity and favorites will stay.</p><div className="row"><button className="btn" onClick={()=>show('')}>Cancel</button><button className="btn primary" onClick={async()=>{if(v.users.length&&!await authorize('access','Reset simulator',true))return;lockViews();reset();bump(epoch+1);show('')}}>Reset simulator</button></div></div></Modal>}
  </>
 }
-createRoot(document.getElementById('root')!).render(<Studio/>)
+createRoot(document.getElementById('root')!).render(<><Studio/><PinHost/></>)
 

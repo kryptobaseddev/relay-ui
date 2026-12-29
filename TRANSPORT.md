@@ -17,7 +17,7 @@ The dimmable light card might receive this snapshot.
 {
   "revision": 7,
   "at": "2026-08-01T15:00:00.000Z",
-  "state": { "on": true, "brightness": 64, "color": "#ffbd60", "color": "#ffbd60" }
+  "state": { "on": true, "brightness": 64, "color": "#ffbd60" }
 }
 ```
 
@@ -63,6 +63,78 @@ To exercise the same component offline, import `MemoryTransport` and the catalog
 `ConnectedCard` subscribes on mount, validates incoming fields with `validate` and checks outgoing intents with the catalog reducer. A custom transport must deliver its current snapshot on subscribe and enforce the revision check on writes. A new device, transport or spec resets the view and cancels unfinished work. Keep the same spec object for the same device.
 
 Dial, slider and color changes preview locally for 250 ms after the last input. A newer interaction replaces an unsent preview. A revision change during that interval cancels the preview. While a command is pending, controls are unavailable. A failed write, invalid reading or subscription error stops the connection and marks any displayed data as last known. **Reconnect** fetches fresh state without repeating the command. The wrapper requires a secure browser context for `crypto.randomUUID()` and uses the browser's `inert` attribute. Add an application timeout or connection watchdog for gateways that can stall. The standalone catalog uses its own simulator for inspection and command tracing.
+
+## Require a PIN for connected cards
+
+The gallery uses local mock profiles. A connected card uses a separate gateway for verification. This kit includes a client adapter and an example protocol. You provide the server, its authenticated session, an authorized list of profiles and the device integration.
+
+Mount one `PinHost` at the application root. Load the shared styles and create a stable access adapter for the signed-in session. The profile list contains display metadata only. Refresh it from the gateway when users, PIN lengths or lockouts change. Filter out disabled or unauthorized users on the server.
+
+```tsx
+import './src/base.css'
+import './src/card.css'
+import './src/pin.css'
+import { ConnectedCard } from './src/ConnectedCard'
+import { lookup } from './src/catalog'
+import { HttpTransport } from './src/transport'
+import { HttpGatewayAccess } from './src/GatewayAccess'
+import { PinHost, gatewayPrompt, type Profile } from './src/PinPad'
+
+const api = 'https://hub.example/api' // Replace with your own gateway.
+const transport = new HttpTransport(api)
+
+export function bindDoor(listProfiles: () => Profile[]) {
+  const ask = gatewayPrompt(listProfiles, (_id, command) =>
+    command.args.locked ? 'Lock front door' : 'Unlock front door'
+  )
+  const access = new HttpGatewayAccess(api, ask)
+  return function EntryPanel() {
+    return <>
+      <PinHost />
+      <ConnectedCard spec={lookup.lock} entityId="entry.front"
+        transport={transport} secure access={access} size="Medium" />
+    </>
+  }
+}
+```
+
+Call `bindDoor` once when creating this example panel. A hub containing many cards should mount the host once above them and share the adapter. The second argument to `gatewayPrompt` should identify the actual action and target, such as arming away, disarming or changing a setpoint to 72 °F. Do not include credentials in labels. Use a secure context and preferably serve the app and gateway on the same HTTPS origin. Pass the same authenticated fetch options to both adapters. Configure request protections on the gateway, including origin checks and CSRF defenses for cookie-based sessions.
+
+**Write behavior.** All actions on a `secure` connected card use the supplied `GatewayAccess`. Each committed change requires its own authorization. Without an access adapter, protected controls are disabled. Writable cards other than the camera continue to subscribe for their visible telemetry. A newer revision or unmount cancels a pending prompt. If the user cancels, the wrapper discards the draft and keeps the last authoritative state. A grant accepted by the keypad means that the command can be submitted. The updated entity snapshot confirms the actual device change.
+
+**Read behavior.** All 19 read-only cards and the camera use a separate view gate when `secure` is enabled. No initial snapshot, polling or ordinary subscription starts. **Unlock view** requests one snapshot after verification. The card drops that snapshot after 60 seconds, when the page is hidden, when the component unmounts, or when the user chooses **Hide now**. The adapter must implement `openView` to make this button available. A camera privacy change still requires a fresh write grant and does not extend the viewing window. The protected card omits the external inspection shortcut.
+
+For a camera prompt, handle both the view action and the privacy command.
+
+```tsx
+const ask = gatewayPrompt(listProfiles, (_id, command) => {
+  if (command.action === 'readSnapshot') return 'Unlock camera view'
+  return command.args.privacy ? 'Enable camera privacy' : 'Disable camera privacy'
+})
+```
+
+Restrict the read endpoint, event streams, independent inspector routes and camera frame URLs at the gateway. A frame path supplied to the card must require an authorized, short-lived session as well. The image element does not carry the grant header. Prevent caching protected responses and ensure revocation removes active viewers. The local display timeout alone cannot revoke delivered data.
+
+### Single-use grant exchange
+
+| Step | Client request | Expected response |
+| --- | --- | --- |
+| Check | `POST /api/entities/{id}/grants` with JSON `{ userId, pin, command }` | HTTP 200 and `{ grant }` for an approved intent |
+| Denied | Same check, with the selected profile and entered digits | HTTP 403 and `{ remaining, lockedUntil }` |
+| Locked | Same check during a cooldown | HTTP 429 and `{ remaining: 0, lockedUntil }` |
+| Commit write | `POST /api/entities/{id}/commands` with just the original command and the `X-Relay-Grant` header | Full snapshot on success, HTTP 409 if the revision changed |
+| Read once | `GET /api/entities/{id}` with the `X-Relay-Grant` header | Full snapshot on success |
+
+A protected read checks a reserved intent with `action: "readSnapshot"`, `args: {}`, `expectedRevision: 0` and a fresh request ID. Zero is a placeholder because the client has no revision before its first protected read. Bind this grant to one GET on that entity. Reject this action on the write endpoint. A write grant must never authorize a read or vice versa.
+
+The check takes a 4-, 6- or 8-digit **string** to preserve leading zeros. The proposed grant is an opaque ASCII token without spaces. The remaining count and lockout deadline are nonnegative integers. Use Unix milliseconds for the deadline and zero when no cooldown applies. For writes, the request ID and expected revision are identical across the grant and command steps. The adapter disables caching and redirects. It does not reuse a grant or add a PIN to device commands.
+
+- Authenticate the session, validate the selected user and intended action, and enforce authorization for the actual entity on every request. Client properties, user IDs and profile names cannot establish identity on their own. The server determines which operations require a grant. Refuse direct command requests that omit a required grant.
+- Enforce retry limits and timeouts on the server across browsers, sessions and devices. Protect profile creation, PIN changes, user deactivation and configuration changes with separate owner checks. Keep PIN verification data and device credentials under server control.
+- Bind the grant to the verified principal and session, entity, action, arguments, expected revision and request ID. Use a short expiry, check permissions again at commit and consume the grant atomically with the authorized write. A changed intent or stale revision requires review. If the reply is lost, refresh state before retrying and ensure the gateway never executes the same accepted request twice.
+- Record the authenticated actor ID, action, entity, time, result and request ID. Distinguish a successful verification from an accepted command. Exclude PINs, grant tokens, request bodies for the check route and authorization headers from traces, logs, errors and exports. Use sanitized responses with `Cache-Control: no-store`.
+
+A custom `GatewayAccess.send(entityId, command, signal)` can replace this protocol for a different backend. Implement `GatewayAccess.openView(entityId, signal)` for protected read-only cards and cameras. Return the accepted snapshot, resolve to `null` on cancellation, or reject with a sanitized error. Honor the abort signal throughout authorization. Aborting a client request does not reverse an already accepted command.
 
 ## Lower-level client example
 
