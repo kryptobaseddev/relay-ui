@@ -170,7 +170,7 @@ for(const c of cards)for(const key of Object.keys(c.fields))for(const size of ['
 }
 // An own card can reuse a layout without one of its fields. That field is not unknown: the card does not have it, and draws as it did in 1.3.0.
 {
-  // The words of 1.3.0 where it drew any. Left out: crashes, "undefined", units without a number, and a lock button that could only fail.
+  // The words of 1.3.0 where it drew any. Left out: crashes, "undefined", units and labels without a value, and a lock button that could only fail.
   const drawn=JSON.parse(readFileSync('tests/drawn-by-1.3.0.json','utf8')),plain=markup=>markup.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
   const wrong=[]
   for(const [name,text] of Object.entries(drawn)){
@@ -182,6 +182,47 @@ for(const c of cards)for(const key of Object.keys(c.fields))for(const size of ['
     }catch(error){wrong.push(name+' '+error.message)}
   }
   assert.ok(!wrong.length,wrong.length+' of '+Object.keys(drawn).length+' differ:\n'+wrong.slice(0,12).join('\n'))
+}
+// Without a field the card leaves its row out, at every size. Only the value that a layout is about has to be there.
+const about={power:['history'],traffic:['down'],latency:['history'],thermal:['history'],storage:['capacity'],player:['track'],download:['progress'],backup:['progress'],alarm:['mode'],cpu:['cores'],switch:['ports'],raid:['health'],
+  humidity:['value'],air:['value'],scenes:['scene'],solar:['hourly'],battery:['level'],volumes:['usage'],toggle:['on'],wifi:['on'],volume:['volume'],slider:['value'],counter:['value'],number:['value'],tabs:['mode'],memory:['used','total']}
+const having=(id,keep)=>({...lookup[id],id:'own',layout:id,fields:Object.fromEntries(Object.entries(lookup[id].fields).filter(([key])=>keep(key)))})
+const only=(id,keep)=>Object.fromEntries(Object.entries(seed[id]).filter(([key])=>keep(key)))
+{
+  const wrong=[]
+  for(const c of cards)for(const key of Object.keys(c.fields))for(const size of sizes)for(const readOnly of [false,true])try{
+    const keep=k=>k!==key,out=bare(having(c.id,keep),only(c.id,keep),size,{readOnly}),text=words(out).replace(/\s+/g,' ').trim()
+    if(broken.test(out)||(!about[c.id]?.includes(key)&&/Unknown|(·|Requested by|Last change|Due|Direction|Fan|Indoor|Limit)$/.test(text)))wrong.push([c.id,key,size,readOnly?'read only':'',text].join(' '))
+  }catch(error){wrong.push([c.id,key,size,error.message].join(' '))}
+  assert.ok(!wrong.length,wrong.length+':\n'+wrong.slice(0,40).join('\n'))
+}
+// Such a card can also be used: what it has still changes, and nothing is added that it does not have.
+for(const c of cards)for(const gone of Object.keys(c.fields)){
+  const spec=having(c.id,k=>k!==gone),state={...only(c.id,k=>k!==gone),...(['download','backup'].includes(c.id)&&gone!=='progress'&&{progress:50})}
+  for(const [key,f] of Object.entries(spec.fields))if(f.write){
+    const value=f.options?f.options.find(v=>v!==state[key]):typeof f.initial==='boolean'?!state[key]:typeof f.initial==='string'?'#55ffaa':f.min
+    const next=reduce(spec,state,f.write,{[key]:value});assert.equal(next[key],value,c.id+' without '+gone);assert.ok(!(gone in next))
+  }
+}
+for(const on of [true,false])for(const size of sizes)for(const id of ['light','fan','warmth','source','outlet']){
+  const text=words(bare(having(id,k=>k==='on'),{on},size,{readOnly:true})).replace(/\s+/g,' ')
+  assert.ok(text.includes(on?'On':'Off')&&!text.includes('Unknown'),id+' '+size+': '+text)
+}
+assert.ok(!/range|swatches|shade|meter/.test(bare(having('light',k=>k==='on'),{on:true})),'a plain lamp has no dimmer and no colours')
+assert.ok(!words(bare(having('lock',k=>k!=='battery'),without('lock','battery'))).includes('attery'))
+// What is known to be on says so, also when its level is not known.
+for(const [id,key,name] of [['light','brightness','Brightness'],['fan','speed','Speed'],['source','source','Input'],['warmth','value','Warmth'],['outlet','load','Load']])for(const size of sizes)for(const readOnly of [false,true]){
+  const text=words(bare(lookup[id],{...without(id,key),on:true},size,{readOnly}))
+  assert.match(text,/\bOn\b/,id+' '+size)
+  if(size!=='Small')assert.ok(text.includes(name+' Unknown'),id+' '+size+': '+text)
+  assert.match(words(bare(lookup[id],{...without(id,key),on:false},size,{readOnly})),/\bOff\b|\b0\b/,id+' '+size)
+}
+for(const size of sizes)assert.match(words(bare(thermostat,{...without('thermostat','target'),mode:'Heat'},size,{readOnly:true})),/\bHeat\b/)
+assert.match(words(bare(thermostat,{...without('thermostat','target'),mode:'Heat'},'Small')),/Heat\s+Target Unknown/)
+// A switch names what it does not know.
+for(const [key,name] of [['channel','Channel'],['type','Type'],['location','Location']]){
+  const text=words(bare(lookup.toggle,without('toggle',key),'Large',{readOnly:true}))
+  assert.equal(text.split('Unknown').length,text.split(name+' Unknown').length,text)
 }
 // The rest of the second review.
 assert.ok(words(bare(lookup.volume,without('volume','muted'),'Small')).includes('Mute Unknown'))

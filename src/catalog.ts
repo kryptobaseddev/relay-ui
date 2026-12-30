@@ -279,7 +279,7 @@ export function validate(c:Spec,s:State,{partial=false}:{partial?:boolean}={}){
  }
  if(kind==='traffic'&&s.down&&s.up&&(s.down as number[]).length!==(s.up as number[]).length)bad('sample count')
  if(kind==='raid'&&s.health&&s.temps&&(s.health as number[]).length!==(s.temps as number[]).length)bad('drive count')
- if(kind==='player'&&s.playing&&s.elapsed===c.fields.elapsed.max)bad('playhead at end')
+ if(kind==='player'&&s.playing&&s.elapsed!==undefined&&s.elapsed===c.fields.elapsed.max)bad('playhead at end')
  if(kind==='storage'&&Number(s.media??0)+Number(s.backups??0)+Number(s.other??0)>Number(s.capacity)+1e-7)bad('allocation')
  if(kind==='memory'&&s.used>s.total)bad('used memory')
  if(kind==='humidity'&&s.low>=s.high)bad('target range')
@@ -318,13 +318,15 @@ export function reduce(card:string|Spec,state:State,action:string,args:State,{pa
  const next={...state,...args}
  if(id==='request'&&(state.decision!=='Pending'||args.decision==='Pending'))throw Error('Choose Approve or Deny on a pending request')
  if(id==='player'&&key==='track')next.elapsed=0
- if(id==='player'&&key==='playing'&&next.playing&&next.elapsed===end)next.elapsed=0
- if(id==='player'&&next.elapsed===end)next.playing=false
+ if(id==='player'&&key==='playing'&&next.playing&&next.elapsed!==undefined&&next.elapsed===end)next.elapsed=0
+ if(id==='player'&&next.elapsed!==undefined&&next.elapsed===end)next.playing=false
  if(['download','backup'].includes(id)&&next.running&&state.progress===100)next.progress=0
  if(id==='light'&&key!=='on')next.on=true
  // Some lights report brightness 0 while off. On needs a visible level.
  if(id==='light'&&next.on&&next.brightness===0)next.brightness=c.fields.brightness.min||c.fields.brightness.step||1
  if(id==='volume'&&key==='volume')next.muted=false
+ // The lines above can add a field that this card does not have, such as mute on a speaker without one.
+ for(const k of ['elapsed','playing','progress','on','muted'])if(!Object.hasOwn(c.fields,k)&&!Object.hasOwn(state,k))delete next[k]
  return validate(c,next,{partial})
 }
 

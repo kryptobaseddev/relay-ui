@@ -3,7 +3,7 @@ import {Icon} from './Icon'
 import {nearestStep,nextStep} from './catalog'
 // Rounded, because a server and a browser can differ in the last digits.
 const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
-export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;/** Leave out to show the values only. */onSet?:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
+export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current?:number;off:boolean;/** Leave out to show the values only. */onSet?:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
  const span=max-min,gone=missing(target),a=147+246*(target-min)/span
  off=off||gone
  const arc=(v:number)=>'M'+xy(147,70).join(',')+' A70,70 0 '+(v>327?1:0)+',1 '+xy(v,70).join(',')
@@ -31,7 +31,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    {!off&&<><path d={arc(a)} fill="none" stroke={'url(#'+grad+')'} strokeWidth="10" strokeLinecap="round"/>
    <circle cx={xy(a,70)[0]} cy={xy(a,70)[1]} r="7" fill="white" stroke="var(--relay-accent)" strokeWidth="3"/></>}
   </svg>
-  <div><strong className={gone?'gone':undefined}>{say(target,'°')}</strong><small>Indoor {say(current,'°')}</small></div>
+  <div><strong className={gone?'gone':undefined}>{say(target,'°')}</strong>{current!==undefined&&<small>Indoor {say(current,'°')}</small>}</div>
  </>
  if(!onSet||gone)return <div className="dial" role="img" aria-label={'Setpoint '+say(target,' '+unit)}>{face}</div>
  return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={gone?undefined:target} aria-valuetext={say(target,' '+unit)}

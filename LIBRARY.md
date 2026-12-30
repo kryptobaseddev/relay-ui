@@ -53,7 +53,17 @@ A card with `reading` or `details` is 32 to 48 px taller, so its content keeps i
 **Missing fields.** Leave a field out of `state` when you do not know it. The card says "Unknown" in a neutral colour, and so does every total or percentage that needs it.
 
 - A switch, slider or number needs its own value to be known, so its control is gone until then. A control is also gone when something that limits it is unknown: a job without its progress cannot be started. Stopping what is known to run, and a choice from a list or a colour, stay possible.
-- A field that your own card leaves out of `fields` is not unknown. The card does not have it and does not mention it.
+- **What a device does not have** is a different thing from what you do not know. Leave the field out of the card's own `fields`, and the card leaves out the row and the control. This is a plain lamp, without a dimmer or colours:
+
+  ```tsx
+  const { on } = lookup.light.fields
+  const lamp = { ...lookup.light, id: 'hall-lamp', layout: 'light', label: 'Hall lamp', fields: { on } }
+
+  <HubCard spec={lamp} state={{ on: true }} size="Compact" send={send} />
+  ```
+
+  Keep the value that the layout is about, such as the history of a chart or the level of a battery.
+- A device that is known to be on says "On", also when its brightness, speed or load is not known.
 - `HubCard` accepts gaps. `ConnectedCard` accepts them for the built-in layouts. A card with its own `render` shows an error instead, and `render` is not called, until you set `partialState: true` on the card. Its `render` must then handle a missing field.
 - `validate` and `reduce` ask for every field, as in 1.3. Pass `{ partial: true }` as the last argument to allow gaps. `reduce` then refuses the changes above and does not fill the gaps.
 

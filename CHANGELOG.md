@@ -7,6 +7,7 @@ Cards can now show a home as it is known: read only, with gaps, and with the age
 **New**
 - `readOnly` on `HubCard`, `ConnectedCard` and in `render` of your own cards: values only, nothing to press, and no command is sent.
 - A field that is missing from the state shows as "Unknown", never as 0, off or a sample value, and in a neutral colour. Totals and percentages that need it say so too. `validate` and `reduce` allow such a state only with `{ partial: true }`, and then refuse a change that depends on something unknown. A card with its own `render` opts in with `partialState: true`.
+- A field that your card leaves out of its own `fields` is something the device does not have. The built-in layouts leave that row and control out, for example a lamp without a dimmer.
 - `reading`: the age of the values in your own words, on every size.
 - `details`: one labelled control on any card. It also works after the connection is lost.
 - `fill`: the card grows to the height of its container.
