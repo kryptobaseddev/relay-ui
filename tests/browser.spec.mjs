@@ -127,6 +127,40 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}
     ok(name+' no page errors',!errors.length,errors.join().slice(0,300));await context.close()
   }
+  for(const size of ['Small','Compact','Medium','Large'])for(const width of [320,402]){ // Every card on a phone.
+    const name=[engine,width,size,'touch'].join(' '),context=await browser.newContext({viewport:{width,height:874},hasTouch:true,isMobile:true}),p=await context.newPage()
+    for(const more of ['','&foot']){
+      await p.goto(page('both','?board&size='+size+more))
+      // Each control owns the whole 44 px square around its middle, so no two areas can overlap there.
+      const small=await p.evaluate(()=>[...document.querySelectorAll('.card :is(button,select,input,[role=slider]):not(:disabled,.ports *,[type=checkbox],[type=number])')].flatMap(e=>{
+        if(!e.checkVisibility())return []
+        e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2
+        const lost=[-21,-10,0,10,21].flatMap(i=>[-21,-10,0,10,21].map(j=>[i,j])).filter(([i,j])=>{const hit=document.elementFromPoint(x+i,y+j);return !hit||!(e.contains(hit)||hit.closest('label')?.contains(e))})
+        return lost.length?[e.closest('.card').dataset.card+' '+(e.ariaLabel||e.textContent)+' '+Math.round(r.width)+'x'+Math.round(r.height)+' at '+lost[0]]:[]}))
+      ok(name+more+' every control gets 44 px of its own',!small.length,small.length+': '+small.join('; '))
+      if(!more&&size==='Medium')ok(name+' the bar keeps round ends',await p.evaluate(()=>getComputedStyle(document.querySelector('[data-card=slider] .range')).borderRadius)==='3.5px / 22px')
+      if(more){await p.locator('[data-card=memory]').getByRole('button',{name:'Details, Memory usage'}).tap();ok(name+' Details opens',await p.evaluate(()=>window.opened.join())==='memory')}
+      ok(name+more+' nothing cut off',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.card')].every(e=>e.scrollHeight<=e.clientHeight+2&&e.scrollWidth<=e.clientWidth+2)))
+    }
+    await context.close()
+  }
+  { // Connected cards: gaps, read only, a lost line and a tall container.
+    const name=engine+' connected',context=await browser.newContext({viewport:{width:820,height:900}}),p=await context.newPage();p.setDefaultTimeout(6000)
+    const door=id=>p.locator('[data-door='+id+']'),sent=()=>p.evaluate(()=>JSON.stringify(window.sent)),height=id=>door(id).locator('.card').evaluate(e=>e.getBoundingClientRect().height)
+    try{
+      await p.goto(page('both','?wired&size=Large'))
+      await door('gap').getByText('Brightness Unknown').waitFor();ok(name+' a gap is Unknown, not an error',true)
+      await door('gap').getByRole('switch').click();await door('gap').locator('[aria-checked=false]').waitFor();ok(name+' the rest still works',await sent()==='[["gap",{"on":false}]]',await sent())
+      await p.evaluate(()=>{window.sent.length=0});await door('pushy').getByRole('button',{name:'Read only'}).click()
+      await door('draft').getByRole('slider').fill('30');await p.evaluate(()=>window.freeze());await p.waitForTimeout(500)
+      ok(name+' read only sends nothing, a waiting value included',await sent()==='[]',await sent());ok(name+' read only has no controls',await door('draft').locator('button,input,select,[tabindex]').count()===0)
+      await door('lost').getByText('The line went dead.').waitFor();ok(name+' a lost line ends the claim that a reading is current',/Unconfirmed · just now/.test(await door('lost').innerText())&&!/Checked/.test(await door('lost').innerText()))
+      await door('lost').getByRole('button',{name:'Details, Lost'}).click();ok(name+' Details still opens',await p.evaluate(()=>window.opened.join())==='lost')
+      ok(name+' the controls of a lost card rest',await door('lost').getByRole('slider').evaluate(e=>!!e.closest('[inert]')))
+      ok(name+' fill',Math.abs(await height('tall')-480)<1&&Math.abs(await height('plain')-480)<1&&await height('low')===300,[await height('tall'),await height('plain'),await height('low')].join())
+    }catch(e){ok(name+' run',false,String(e).slice(0,600))}
+    await context.close()
+  }
   for(const random of [true,false]){ // Plain HTTP on a home address: the browser itself leaves crypto.randomUUID out.
     const name=engine+(random?' plain HTTP':' no random numbers'),context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(6000)
     try{

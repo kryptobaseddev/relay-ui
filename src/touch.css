@@ -7,15 +7,27 @@
 .card .ports.many{flex-wrap:wrap;overflow:auto;min-height:0;scrollbar-width:thin}
 .card .ports.many>*{flex:1 0 44px}
 .pin-dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
-/* Fingers get 44 px. The look stays the same, only the area that reacts grows. */
+/* Fingers get 44 px. The look stays the same, only the area that reacts grows, and never into the next one. */
 @media(pointer:coarse){
+ .card{--relay-reach:22px}
  .card .ib,.card .switch,.card .btn,.card .segment button,.card .swatches button{position:relative}
- .card .ib::after,.card .switch::after,.card .btn::after,.card .segment button::after,.card .swatches button::after{content:"";position:absolute;inset:-6px 0}
- .card .ib::after{inset:-6px}
- .card .switch::after{inset:-10px -4px}
+ .card .ib::after,.card .switch::after,.card .btn::after,.card .segment button::after,.card .swatches button::after{content:"";position:absolute;inset:min(0px,calc(50% - var(--relay-reach)))}
+ .card.Small .switch{--relay-reach:25px} /* It is drawn at 88%. */
+ .card .stepper{gap:12px}
+ .card.player:not(.Compact) .album :is(img,.art){width:52px;height:52px} /* Room between the bar and the buttons. */
+ .card .pick select{min-height:44px;min-width:44px;margin-block:-8px}
+ /* The bar is drawn in the content box. An ellipse of corners leaves its ends round. */
+ .card .range{--relay-bar:7px;--relay-pad:calc(22px - var(--relay-bar)/2);box-sizing:content-box;height:var(--relay-bar);padding-block:var(--relay-pad);margin-block:calc(10px - var(--relay-pad));background-clip:content-box;border-radius:calc(var(--relay-bar)/2)/22px}
+ .card .range.bright{--relay-bar:10px}
+ .card .range.thin{--relay-bar:4px}
  .card .range::-webkit-slider-thumb{width:28px;height:28px}
  .card .range::-moz-range-thumb{width:28px;height:28px}
+ .card .swatches{gap:0;padding:0;margin-inline:-3px}
+ .rainbow{overflow:visible}
+ .rainbow input{inset:calc(50% - 22px);width:44px;height:44px}
 }
+/* Seven dots do not fit a narrow card at that size. The first four, the chosen one and the free choice stay. */
+@media(pointer:coarse){@container(max-width:287px){.card .swatches button:nth-of-type(n+5):not([aria-pressed=true]){display:none}}}
 .card .feedFoot>div.row{gap:12px}
 .card .cells.many{gap:1px}
 .card .bars.many{gap:1px;margin-bottom:4px}
@@ -51,6 +63,7 @@
 .card .foot .reading[data-status=unknown]::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
 .card .more{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;min-width:44px;min-height:44px;margin:-6px -8px -6px auto;padding:0 8px;border-radius:9px;color:var(--relay-sub);font-size:.82rem;font-weight:560}
 .card .more:hover{color:var(--relay-text);background:var(--relay-control)}
+.card.thermostat:not(.Compact,.Small) .foot{margin-top:10px}
 /* As high as the container. A percentage needs a container with a height of its own. */
 .card.fill{height:100%;min-height:calc(var(--relay-h) + var(--relay-foot))}
 .filled{height:100%;display:flex;flex-direction:column}
