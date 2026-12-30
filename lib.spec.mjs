@@ -157,6 +157,31 @@ for(const c of cards){
 assert.ok(bare(light,seed.light,'Medium',{readOnly:true}).includes('aria-valuetext="80 %"'))
 assert.match(words(bare(raid,seed.raid,'Medium',{readOnly:true})),/Bay\s+3\s+96% health · 38°C/,'the weakest drive, as nobody can pick one')
 
+// The age of a reading: on every size, once, in the words of the app. Nothing here reads a clock.
+{
+  const real=Date.now,times=(text,part)=>text.split(part).length-1
+  Date.now=()=>{throw Error('the library read the clock')}
+  try{
+    for(const c of cards)for(const size of sizes){
+      const out=bare(c,seed[c.id],size,{readOnly:true,reading:{at:'5 min ago',status:'stale',note:'Hub offline'},details:{label:'Details',open(){}}})
+      assert.equal(times(out,'Out of date · 5 min ago · Hub offline'),1,c.id+' '+size)
+      assert.equal(times(out,'5 min ago'),1,c.id+' '+size+' says it twice')
+      assert.equal(times(out,'<button'),1,c.id+' '+size)
+      assert.ok(out.includes('<button type="button" class="more" aria-label="Details, '+c.label+'">'))
+      assert.ok(!/aria-live|role="(status|alert)"/.test(out),'a live region would repeat it on every refresh')
+    }
+  }finally{Date.now=real}
+  const said=reading=>words(bare(light,seed.light,'Small',{reading})).split('80%')[1].trim()
+  assert.equal(said({status:'current',at:'just now'}),'Checked just now')
+  assert.equal(said({status:'current'}),'Current')
+  assert.equal(said({status:'stale'}),'Out of date')
+  assert.equal(said({status:'unknown',note:'Last check failed'}),'Unconfirmed · Last check failed')
+  assert.equal(said({at:'today'}),'Unconfirmed · today','without a status nothing is called current')
+}
+assert.ok(!/class="[^"]*(foot|fill)/.test(bare(light,seed.light)),'nothing new without the new props')
+assert.ok(bare(light,seed.light,'Large',{fill:true}).includes(' fill"'))
+assert.ok(bare(lookup.camera,seed.camera,'Medium',{readOnly:true,inspect(){},details:{label:'More',open(){}}}).includes('Inspect camera'))
+
 // Plain HTTP on a home address has no crypto.randomUUID. An ID is still random, or nothing is sent.
 {
   const real=globalThis.crypto,use=value=>Object.defineProperty(globalThis,'crypto',{value,configurable:true,writable:true})

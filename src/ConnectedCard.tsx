@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GatewayAccess } from './GatewayAccess'
-import { HubCard } from './Card'
+import { HubCard, type CardProps } from './Card'
 import { layoutOf, protectsView, reduce, settles, validate, type Size, type Spec } from './catalog'
 import { requestId } from './request-id'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
@@ -17,7 +17,7 @@ export type ConnectedCardProps = {
   artwork?: Record<string, string>
   /** Draw values only. Nothing can be pressed, and no command is sent. */
   readOnly?: boolean
-}
+} & Pick<CardProps, 'reading' | 'details' | 'fill'>
 
 type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access' | 'readOnly'>
 type View = {
@@ -215,7 +215,7 @@ function connect(source: Source, render: (view: View) => void) {
 }
 
 /** Bind one catalog card to a device. Keep the transport and spec stable across renders. */
-export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access, readOnly }: ConnectedCardProps) {
+export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access, readOnly, reading, details, fill }: ConnectedCardProps) {
   const [attempt, retry] = useState(0)
   const source = useMemo(() => ({ transport, entityId, spec, secure, access, readOnly }), [transport, entityId, spec, secure, access, readOnly, attempt])
   const [view, setView] = useState<View>()
@@ -245,12 +245,13 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
     held.current = at < 0 ? list.indexOf(pressed.current as HTMLElement) : at
   }
 
+  const box = fill ? 'filled' : undefined
   if (view?.source !== source || (!view.snapshot && !view.error && !view.gate)) {
     return <div role="status">Loading {spec.label}…</div>
   }
   const { snapshot, preview, saving, error, send, gate } = view
   if (gate && !snapshot) {
-    return <div ref={root} onClickCapture={note}><article className={'card ' + size} aria-label={spec.label + ' protected'} aria-busy={gate.opening}>
+    return <div ref={root} className={box} onClickCapture={note}><article className={'card ' + size + (fill ? ' fill' : '')} aria-label={spec.label + ' protected'} aria-busy={gate.opening}>
       <strong>{spec.label}</strong>
       {gate.unlock
         ? <button type="button" className="btn" aria-label={'Unlock view, ' + spec.label} disabled={gate.opening} onClick={() => { remember(); void gate.unlock?.() }}>
@@ -262,11 +263,13 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
   const ungated = secure && !access && !readOnly // A card that sends nothing needs no gateway to be read.
   // A confirmation belongs to one specific revision. Reset it if the device changes.
   const resetOnUpdate = ['lock', 'alarm', 'number'].includes(layoutOf(spec))
-  return <div ref={root} onClickCapture={note} aria-busy={saving}>
-    {snapshot && <div inert={saving || !!error || ungated}>
+  return <div ref={root} className={box} onClickCapture={note} aria-busy={saving}>
+    {snapshot && <div>
       <HubCard readOnly={readOnly} pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
-        send={(action, args) => { remember(); send(action, args) }} wire={wire} artwork={artwork} inspect={gate ? undefined : inspect} />
+        send={(action, args) => { remember(); send(action, args) }} wire={wire} artwork={artwork}
+        paused={saving || !!error || ungated} fill={fill} details={gate ? undefined : details} inspect={gate ? undefined : inspect}
+        reading={reading && error ? { ...reading, status: 'unknown' } : reading} />
     </div>}
     {gate && <div className="spread">
       <small>Private snapshot · 60 seconds</small>

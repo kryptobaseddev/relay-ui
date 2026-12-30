@@ -33,8 +33,12 @@ function Try({spec}:{spec:Spec}){
   return <div data-cell={spec.id} data-error={error}><HubCard inspect={spec.id==='camera'?()=>{}:undefined} spec={spec} size={size} state={state} send={(a,x)=>{try{set(reduce(spec,state,a,x))}catch(e){fail(String(e))}}}/></div>
 }
 // Every card with the additions of 1.4, chosen in the address.
+const ages=[{status:'current',at:'5 min ago'},{status:'stale',at:'3 days ago'},{status:'unknown',at:'3 days ago',note:'Last check failed'}] as const
+const opened:string[]=[]
+Object.assign(window,{opened})
 function Board(){return <RelayRoot theme={query.get('theme')==='light'?'light':'dark'}><div id="grid" style={query.has('width')?{gridTemplateColumns:`repeat(auto-fill,${query.get('width')}px)`}:undefined}>
-  {cards.map(c=><div key={c.id} data-cell={c.id}><HubCard spec={c} size={size} state={query.has('missing')?{}:seed[c.id]} readOnly={query.has('readonly')} send={(a,x)=>{sent.push([c.id,x])}}/></div>)}
+  {cards.map(c=><div key={c.id} data-cell={c.id}><HubCard spec={c} size={size} state={query.has('missing')?{}:seed[c.id]} readOnly={query.has('readonly')} send={(a,x)=>{sent.push([c.id,x])}}
+    {...query.has('foot')&&{reading:ages[cards.indexOf(c)%3],details:{label:'Details',open:()=>opened.push(c.id)}}} fill={query.has('fill')}/></div>)}
 </div></RelayRoot>}
 function App(){return <>
   <h1 id="host-h1">Host title</h1><button id="host-button">Host button</button><small id="host-small">Host note</small>

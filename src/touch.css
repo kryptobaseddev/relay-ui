@@ -36,3 +36,22 @@
 .card .shade i{width:20px;height:20px;border-radius:50%;border:1px solid #8882}
 .card .shade span{margin-left:auto;font-variant-numeric:tabular-nums}
 .card small.playback{text-align:center;margin:0}
+/* The age of the reading and the way to more. The card grows by this line, so nothing above it is squeezed. */
+.card.footed{--relay-foot:47px}
+.card.footed.Compact{--relay-foot:42px}
+.card.footed.Small{--relay-foot:32px}
+.card.footed.Large{--relay-foot:48px}
+.card .foot{flex:none;height:32px;display:flex;align-items:center;gap:10px}
+.camera:not(.Small) .foot{box-sizing:content-box;padding:6px 20px 9px}
+.card .foot .reading{min-width:0;font-size:.78rem;line-height:16px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.card.Small .foot{height:39px;margin-bottom:-3px}
+.card.Small .foot .reading{font-size:.72rem;line-height:13px;-webkit-line-clamp:3}
+.card .foot .reading:not([data-status=current]){color:var(--relay-text);font-weight:560}
+.card .foot .reading:not([data-status=current])::before{content:"";display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--relay-gold)}
+.card .foot .reading[data-status=unknown]::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
+.card .more{flex:none;display:flex;align-items:center;justify-content:center;gap:3px;min-width:44px;min-height:44px;margin:-6px -8px -6px auto;padding:0 8px;border-radius:9px;color:var(--relay-sub);font-size:.82rem;font-weight:560}
+.card .more:hover{color:var(--relay-text);background:var(--relay-control)}
+/* As high as the container. A percentage needs a container with a height of its own. */
+.card.fill{height:100%;min-height:calc(var(--relay-h) + var(--relay-foot))}
+.filled{height:100%;display:flex;flex-direction:column}
+.filled>div:first-child:not([role]){flex:1}

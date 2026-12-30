@@ -18,8 +18,17 @@ export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:
  /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
  artwork?:Record<string,string>
  /** Draw values only. Nothing can be pressed, and no command leaves the card. */
- readOnly?:boolean}
-export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,readOnly=false}:CardProps){
+ readOnly?:boolean
+ /** How old the values are. Shown on every size. */
+ reading?:Reading
+ /** One labelled control that opens more about this card, also when it is read only. */
+ details?:{label:string;open:()=>void}
+ /** Grow to the height of the container, and never below the height of the size. */
+ fill?:boolean}
+/** `at` is text for people, such as "5 min ago" or "14:05". The library reads no clock, so a server and a browser draw the same. */
+export type Reading={at?:string;status:'current'|'stale'|'unknown';note?:string}
+const age=({at,status,note}:Reading)=>[...(status==='current'?[at?'Checked '+at:'Current']:[status==='stale'?'Out of date':'Unconfirmed',at]),note].filter(Boolean).join(' · ')
+export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,readOnly=false,reading,details,fill,paused}:CardProps&{/** Set by ConnectedCard: the controls rest, the details stay open to all. */paused?:boolean}){
  // Only what is known. A field that is absent here is unknown, and every line below has to say so.
  const s:State=Object.fromEntries(Object.entries(state).filter(([,v])=>!missing(v)))
  const [chosen,setRange]=useState(24),range=readOnly?24:chosen
@@ -267,10 +276,14 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  }
  }
  const camera=id==='camera'&&!small
- return <article aria-label={c.label+' · '+c.title} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')+(readOnly?' readonly':'')} style={css({'--relay-accent':accent})}>
-  {!camera&&<header className="spread"><div className="row name"><span className="token"><Icon name={icon} size={19}/></span><strong className="truncate" title={c.label}>{small&&id==='queue'?'Queue':c.label}</strong></div>{top}</header>}
-  <div className="body">{small?glance:main}</div>
-  {large&&extra}
+ return <article aria-label={c.label+' · '+c.title} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')+(readOnly?' readonly':'')+(reading||details?' footed':'')+(fill?' fill':'')} style={css({'--relay-accent':accent})}>
+  {!camera&&<header className="spread" inert={paused}><div className="row name"><span className="token"><Icon name={icon} size={19}/></span><strong className="truncate" title={c.label}>{small&&id==='queue'?'Queue':c.label}</strong></div>{top}</header>}
+  <div className="body" inert={paused}>{small?glance:main}</div>
+  {large&&extra&&<div className="extra" inert={paused}>{extra}</div>}
+  {(reading||details)&&<div className="foot">
+   {reading&&<small className="reading" data-status={reading.status}>{age(reading)}</small>}
+   {details&&<button type="button" className="more" aria-label={details.label+', '+c.label} onClick={()=>details.open()}>{details.label}<Icon name="right" size={14}/></button>}
+  </div>}
  </article>
 }
 

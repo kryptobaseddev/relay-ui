@@ -1,8 +1,8 @@
-.card{--relay-tone:color-mix(in srgb,var(--relay-accent) 13%,transparent);--relay-tint:var(--relay-accent);height:232px;padding:19px 21px 21px;display:flex;flex-direction:column;gap:15px;background:linear-gradient(122deg,var(--relay-cardHi),var(--relay-card) 75%);border:1px solid var(--relay-border);border-radius:17px;box-shadow:0 3px 6px #0000000c;color:var(--relay-text);font-size:.938rem;overflow:hidden;position:relative;transition:border-color .2s;isolation:isolate;container-type:inline-size}
+.card{--relay-tone:color-mix(in srgb,var(--relay-accent) 13%,transparent);--relay-tint:var(--relay-accent);--relay-h:232px;--relay-foot:0px;height:calc(var(--relay-h) + var(--relay-foot));padding:19px 21px 21px;display:flex;flex-direction:column;gap:15px;background:linear-gradient(122deg,var(--relay-cardHi),var(--relay-card) 75%);border:1px solid var(--relay-border);border-radius:17px;box-shadow:0 3px 6px #0000000c;color:var(--relay-text);font-size:.938rem;overflow:hidden;position:relative;transition:border-color .2s;isolation:isolate;container-type:inline-size}
 .card:hover{border-color:var(--relay-faint)}
-.card.Compact{height:168px;padding:14px 16px 16px;gap:10px;border-radius:14px}
-.card.Small{height:112px;padding:14px;gap:7px;border-radius:13px}
-.card.Large{height:300px;padding:22px 25px;gap:16px}
+.card.Compact{--relay-h:168px;padding:14px 16px 16px;gap:10px;border-radius:14px}
+.card.Small{--relay-h:112px;padding:14px;gap:7px;border-radius:13px}
+.card.Large{--relay-h:300px;padding:22px 25px;gap:16px}
 .card header{flex-shrink:0;height:32px}
 .card strong{font-weight:580;letter-spacing:-.018em}
 .card small,.card .metric span,.card .speaker{color:var(--relay-muted);font-size:.84rem;line-height:1.35;font-weight:450;letter-spacing:0}
