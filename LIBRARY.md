@@ -52,13 +52,14 @@ A card with `reading` or `details` is 32 to 48 px taller, so its content keeps i
 
 **Missing fields.** Leave a field out of `state` when you do not know it. The card says "Unknown" in a neutral colour, and so does every total or percentage that needs it.
 
-- A switch, slider or number needs its own value to be known, so its control is gone until then. A control is also gone when something that limits it is unknown: an alarm without its zones cannot be set, and a job without its progress cannot be started. Stopping, and a choice from a list or a colour, stay possible.
+- A switch, slider or number needs its own value to be known, so its control is gone until then. A control is also gone when something that limits it is unknown: a job without its progress cannot be started. Stopping what is known to run, and a choice from a list or a colour, stay possible.
+- A field that your own card leaves out of `fields` is not unknown. The card does not have it and does not mention it.
 - `HubCard` accepts gaps. `ConnectedCard` accepts them for the built-in layouts. A card with its own `render` shows an error instead, and `render` is not called, until you set `partialState: true` on the card. Its `render` must then handle a missing field.
 - `validate` and `reduce` ask for every field, as in 1.3. Pass `{ partial: true }` as the last argument to allow gaps. `reduce` then refuses the changes above and does not fill the gaps.
 
 **Protected views.** With `secure`, a hidden view keeps its **Unlock view** button when read only, because it opens the reading and changes nothing. **Hide now** and **Reconnect** stay too. `reading` and `details` show once the view is open.
 
-**Plain HTTP at home.** Browsers leave `crypto.randomUUID` out on a plain HTTP address. `requestId()` makes the ID for a command there too, and throws when the browser has no safe random numbers. PINs do not work there: `ConnectedCard` with `secure`, also with your own `access`, and `HttpGatewayAccess` refuse before any keypad or request, and say that PINs need HTTPS. The page itself must be a secure context, which is HTTPS or localhost; an HTTPS gateway alone is not enough. If you call `requestPin` or `enrollPin` yourself, check `isSecureContext` first.
+**Plain HTTP at home.** Browsers leave `crypto.randomUUID` out on a plain HTTP address. `requestId()` makes the ID for a command there too, and throws when the browser has no safe random numbers. PINs do not work there: `ConnectedCard` with `secure`, also with your own `access`, and `HttpGatewayAccess` refuse before any keypad or request, and say that PINs need HTTPS. The page itself must be a secure context, which is HTTPS or localhost; an HTTPS gateway alone is not enough. `requestPin` and `enrollPin`, called by your own code, still open there in 1.4 and write one warning to the console. Relay 2.0 will refuse them, so check `isSecureContext` first.
 
 ## Your own cards
 

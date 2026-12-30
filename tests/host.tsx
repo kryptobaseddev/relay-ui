@@ -1,6 +1,6 @@
 // A stand-in host app. It has its own tokens and tag styles with the same names Relay once used.
 import {createRoot} from 'react-dom/client'
-import {useState} from 'react'
+import {Component,useState,type ReactNode} from 'react'
 import {RelayRoot,HubCard,ConnectedCard,PinHost,HttpGatewayAccess,gatewayPrompt,requestPin,enrollPin,cards,lookup,seed,reduce,type GatewayAccess,type Size,type State,type Spec} from '@kryptobaseddev/relay-ui'
 import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
 const query=new URLSearchParams(location.search),size=(query.get('size')??'Medium') as Size
@@ -63,6 +63,14 @@ function Wired(){
     <div data-door="low" style={{height:20}}><HubCard spec={lookup.power} state={seed.power} size={size} send={()=>{}} fill/></div>
   </div></RelayRoot>
 }
+// Every layout without one of its fields, connected, each on its own so that one crash does not hide the others.
+class Alone extends Component<{children:ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return{failed:true}}render(){return this.state.failed?'CRASH':this.props.children}}
+const fewer=cards.flatMap(c=>Object.keys(c.fields).map(key=>{
+  const drop=<T,>(all:Record<string,T>)=>Object.fromEntries(Object.entries(all).filter(([k])=>k!==key))
+  return {name:c.id+' '+key,spec:{...c,layout:c.id,fields:drop(c.fields)} as Spec,state:drop(seed[c.id]) as State}
+}))
+const some=new MemoryTransport(Object.fromEntries(fewer.map(({name,state})=>[name,state])),(_,s)=>s)
+function Fewer(){return <RelayRoot>{fewer.map(({name,spec})=><div key={name} data-fewer={name}><Alone><ConnectedCard spec={spec} entityId={name} transport={some} size={size}/></Alone></div>)}</RelayRoot>}
 function App(){return <>
   <h1 id="host-h1">Host title</h1><button id="host-button">Host button</button><small id="host-small">Host note</small>
   <RelayRoot theme={query.get('theme')==='light'?'light':'dark'}><div id="grid">
@@ -73,4 +81,4 @@ function App(){return <>
   </div></RelayRoot>
   {/* Outside RelayRoot on purpose: the keypad must still look right. */}
   <PinHost theme={query.get('theme')==='light'?'light':'dark'}/></>}
-createRoot(document.getElementById('root')!).render(query.has('board')?<Board/>:query.has('wired')?<Wired/>:<App/>)
+createRoot(document.getElementById('root')!).render(query.has('board')?<Board/>:query.has('fewer')?<Fewer/>:query.has('wired')?<Wired/>:<App/>)

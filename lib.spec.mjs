@@ -127,6 +127,7 @@ assert.throws(()=>validate(light,{brightness:0,on:true},{partial:true}))
 // Without the option, reduce refuses a gap as it did in 1.3.0. A server that stores the result relies on it.
 const gap={partial:true},limits=(fields)=>({...lookup.humidity,id:'own',layout:'humidity',fields:{...lookup.humidity.fields,...fields}})
 const own2=limits({low:{...lookup.humidity.fields.low,write:'setLow'},high:{...lookup.humidity.fields.high,write:'setHigh'}})
+const job={...lookup.download,id:'job',layout:'download',fields:{...lookup.download.fields,progress:{...lookup.download.fields.progress,write:'setProgress'}}}
 for(const [card,state,action,args] of [['lock',{},'setLocked',{locked:false}],['alarm',without('alarm','zones'),'setMode',{mode:'Disarmed'}],
   ['backup',{...without('backup','progress'),running:false},'setRunning',{running:true}],[own2,without('humidity','high'),'setLow',{low:90}],[light,without('light','color'),'setPower',{on:false}]])
   assert.throws(()=>reduce(card,state,action,args),/Invalid/)
@@ -134,18 +135,20 @@ assert.throws(()=>reduce(light,seed.light,'setPower',{on:undefined}),/Invalid on
 // With it, a change that starts from an unknown value, or is limited by one, is refused.
 for(const [card,state,action,args] of [['lock',without('lock','locked'),'setLocked',{locked:true}],['toggle',without('toggle','on'),'setPower',{on:true}],
   ['thermostat',without('thermostat','target'),'setTarget',{target:70}],['counter',without('counter','value'),'setCount',{value:0}],['slider',without('slider','value'),'setPosition',{value:50}],
-  ['alarm',without('alarm','zones'),'setMode',{mode:'Disarmed'}],['alarm',without('alarm','zones'),'setMode',{mode:'Away'}],
-  ['backup',{...without('backup','progress'),running:false},'setRunning',{running:true}],['download',{...without('download','progress'),running:false},'setRunning',{running:true}],
+    ['backup',{...without('backup','progress'),running:false},'setRunning',{running:true}],['download',{...without('download','progress'),running:false},'setRunning',{running:true}],
   ['player',{...without('player','elapsed'),playing:false},'setPlaying',{playing:true}],
+  ['lock',{...seed.lock,locked:null},'setLocked',{locked:false}],['backup',{...seed.backup,progress:null},'setRunning',{running:true}],[job,without('download','running'),'setProgress',{progress:100}],
   [own2,without('humidity','high'),'setLow',{low:90}],[own2,without('humidity','low'),'setHigh',{high:10}],[light,seed.light,'setPower',{on:undefined}]])
   assert.throws(()=>reduce(card,state,action,args,gap),undefined,action)
 assert.throws(()=>reduce(light,without('light','color'),'setBrightness',{brightness:900},gap))
 assert.throws(()=>reduce(request,without('request','decision'),'decide',{decision:'Approved'},gap))
 assert.deepEqual(reduce(light,without('light','color'),'setPower',{on:false},gap),{...without('light','color'),on:false},'a gap stays a gap')
-assert.equal(reduce('download',without('download','progress'),'setRunning',{running:false},gap).running,false,'stopping is always possible')
+assert.equal(reduce('download',without('download','progress'),'setRunning',{running:false},gap).running,false,'what is known to run can always be stopped')
+assert.equal(reduce('alarm',without('alarm','zones'),'setMode',{mode:'Disarmed'},gap).mode,'Disarmed','the zone count limits nothing')
+assert.ok(bare(lookup.alarm,without('alarm','zones'),'Medium').includes('>Disarmed</button>'))
 assert.equal(reduce('thermostat',without('thermostat','mode'),'setMode',{mode:'Heat'},gap).mode,'Heat','a choice does not depend on the last one')
 // The card offers nothing that reduce would refuse.
-for(const [id,key,gone] of [['alarm','zones',/segment/],['alarm','mode',/^$/],['backup','progress',/aria-label="Resume"/],['player','elapsed',/aria-label="Resume"/],['slider','value',/segment|range/],['counter','value',/<button/],['number','value',/<input|<button/],['thermostat','target',/role="slider"|tabindex|Decrease/]])
+for(const [id,key,gone] of [['backup','progress',/aria-label="Resume"/],['player','elapsed',/aria-label="Resume"/],['slider','value',/segment|range/],['counter','value',/<button/],['number','value',/<input|<button/],['thermostat','target',/role="slider"|tabindex|Decrease/]])
   assert.ok(!gone.test(bare(lookup[id],{...without(id,key),...('running' in seed[id]&&{running:false}),...('playing' in seed[id]&&{playing:false})},'Medium')),id+' without '+key+' still offers a change')
 
 // An unknown state looks neutral: no colour and no picture of any state it could have.
@@ -159,6 +162,27 @@ for(const c of cards)assert.match(bare(c,{},'Small').match(/--relay-accent:([^";
 const shut=bare(lookup.camera,{...seed.camera,privacy:true}).match(/<span class="row">(<svg.*?<\/svg>)Privacy on/)[1]
 assert.ok(!bare(lookup.camera,without('camera','privacy')).includes(shut),'a closed padlock says that privacy is on')
 assert.ok(!bare(lookup.air,without('air','value')).includes('--relay-red'),'no good to high colours without a value')
+// The words say it too, not only the colour.
+for(const c of cards)for(const key of Object.keys(c.fields))for(const size of ['Compact','Medium']){
+  const state={...without(c.id,key),...(['backup','download'].includes(c.id)&&{progress:50})}
+  if(key in state)continue
+  if(/--relay-accent:var\(--relay-dim\)/.test(bare(c,state,size)))assert.ok(words(bare(c,state,size)).includes('Unknown'),c.id+' '+size+' is grey without '+key+' and does not say why')
+}
+// An own card can reuse a layout without one of its fields. That field is not unknown: the card does not have it, and draws as it did in 1.3.0.
+{
+  // The words of 1.3.0 where it drew any. Left out: crashes, "undefined", units without a number, and a lock button that could only fail.
+  const drawn=JSON.parse(readFileSync('tests/drawn-by-1.3.0.json','utf8')),plain=markup=>markup.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
+  const wrong=[]
+  for(const [name,text] of Object.entries(drawn)){
+    const [id,key,size]=name.split(' '),{[key]:_,...fields}=lookup[id].fields,spec={...lookup[id],id:'own',layout:id,fields}
+    try{
+      const out=bare(spec,without(id,key),size);if(plain(out)!==text)wrong.push(name+'\n  1.3.0: '+text+'\n  now:   '+plain(out))
+      if(out.includes('--relay-accent:var(--relay-dim)'))wrong.push(name+' is grey')
+      bare(spec,without(id,key),size,{readOnly:true})
+    }catch(error){wrong.push(name+' '+error.message)}
+  }
+  assert.ok(!wrong.length,wrong.length+' of '+Object.keys(drawn).length+' differ:\n'+wrong.slice(0,12).join('\n'))
+}
 // The rest of the second review.
 assert.ok(words(bare(lookup.volume,without('volume','muted'),'Small')).includes('Mute Unknown'))
 assert.ok(bare(light,without('light','color')).includes('aria-label="Custom color, now Unknown"'))

@@ -291,16 +291,16 @@ export function validate(c:Spec,s:State,{partial=false}:{partial?:boolean}={}){
 }
 // What else has to be known before a field can change, because it limits the change or decides what it does.
 const needs:Record<string,Record<string,string[]>>={
- alarm:{mode:['zones']},player:{playing:['elapsed']},download:{running:['progress']},backup:{running:['progress']},
+ player:{playing:['elapsed']},download:{running:['progress'],progress:['running']},backup:{running:['progress'],progress:['running']},
  humidity:{low:['high'],high:['low']},memory:{used:['total'],total:['used']},traffic:{down:['up'],up:['down']},raid:{health:['temps'],temps:['health']},
  storage:{media:['backups','other','capacity'],backups:['media','other','capacity'],other:['media','backups','capacity'],capacity:['media','backups','other']}
 }
 /** Whether enough is known to change a field. A choice from a list or a colour does not depend on the last one; a switch or a number does. */
 export function canSet(c:Spec,s:State,key:string,wanted?:State[string]){
- const f=c.fields[key],absolute=typeof f.initial==='string'
- if(s[key]===undefined&&!absolute)return false
- // Stopping is always possible.
- return wanted===false||(needs[layoutOf(c)]?.[key]??[]).every(k=>!Object.hasOwn(c.fields,k)||s[k]!==undefined)
+ const f=c.fields[key]
+ if(!f||(s[key]==null&&typeof f.initial!=='string'))return false
+ // What is known to be running can always be stopped.
+ return wanted===false||(needs[layoutOf(c)]?.[key]??[]).every(k=>!Object.hasOwn(c.fields,k)||s[k]!=null)
 }
 /**
  * Pass the card itself for your own cards. A string looks up a built-in one.

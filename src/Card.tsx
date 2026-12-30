@@ -45,16 +45,18 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  useEffect(()=>ask(null),[s.locked,s.mode,c.id,readOnly]) // A confirmation belongs to the state it was asked for.
  const id=layoutOf(c),small=size==='Small',compact=size==='Compact',large=size==='Large',full=!small&&!compact
  const known=(k:string)=>s[k]!==undefined
- const n=(k:string)=>known(k)?Number(s[k]):NaN,str=(k:string)=>say(s[k]),arr=(k:string)=>(s[k]??[]) as number[]
- const is=(k:string,yes:string,no:string)=>known(k)?(s[k]?yes:no):'Unknown'
- const tell=(k:string,name:string,text:string)=>known(k)?text:name+' Unknown'
+ // A field that the card does not have is not unknown. An own card can leave one out of a layout.
+ const has=(k:string)=>Object.hasOwn(c.fields,k),gap=(k:string)=>has(k)&&!known(k)
+ const n=(k:string)=>known(k)?Number(s[k]):NaN,str=(k:string)=>has(k)||known(k)?say(s[k]):'',arr=(k:string)=>(s[k]??[]) as number[]
+ const is=(k:string,yes:string,no:string)=>gap(k)?'Unknown':s[k]?yes:no
+ const tell=(k:string,name:string,text:string)=>gap(k)?name+' Unknown':known(k)||!text.includes('undefined')?text:''
  // The latest value, for an own card that kept `set` from an earlier drawing.
  const closed=useRef(readOnly);closed.current=readOnly
  // A card offers a change only when enough is known for it. An own card decides that itself.
  const live=(k:string,v?:State[string])=>!readOnly&&canSet(c,s,k,v)
  const set=(k:string,v:State[string])=>{if(!closed.current&&(c.render||canSet(c,s,k,v)))send(c.fields[k].write!,{[k]:v})}
  // A card whose state is unknown takes no colour that could mean one.
- const told=states[id],unsure=!c.render&&(told?!told.every(known):['task','health'].includes(id)&&Object.keys(c.fields).some(k=>typeof c.fields[k].initial==='boolean'&&!known(k)))
+ const told=states[id],unsure=!c.render&&(told??(['task','health'].includes(id)?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):[])).some(gap)
  const accent=unsure?'var(--relay-dim)':id==='light'&&s.on&&known('color')?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
  const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button type="button" className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
  // A switch states the opposite of now, so it needs to know what now is.
@@ -122,7 +124,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    glance=<small>{tell('privacy','Privacy',s.privacy?'Private':'Camera on')}</small>
    top=sw('privacy')
    main=<div className={'feed '+(open?'':'shut')}>
-    {open&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">{known('frame')?'No picture':'Picture Unknown'}</span>)}
+    {open&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">{gap('frame')?'Picture Unknown':'No picture'}</span>)}
     {open&&wire&&<span className="placeholder">Camera frame</span>}
     {!open?<span className="row"><Icon name={known('privacy')?'lock':'more'}/>{tell('privacy','Privacy','Privacy on')}</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
     <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{live('privacy')&&btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
@@ -143,7 +145,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    const tracks=c.fields.track.options??[],at=tracks.indexOf(str('track')),change=(by:number)=>()=>{if(tracks.length>1)set('track',tracks[(at+by+tracks.length)%tracks.length])}
    glance=<strong>{str('track')}</strong>
    top=small?(readOnly?known('playing')&&<small>{is('playing','Playing','Paused')}</small>:transport('playing')):<div className="row speaker"><Icon name="volume" size={15}/>{str('zone')}</div>
-   main=<><div className="row album">{art(str('track'),'music')}<div><strong>{str('track')}</strong><small>{c.fields.track.labels?.[at]}{!known('playing')&&' Playback Unknown'}{readOnly&&compact&&known('playing')&&' · '+is('playing','Playing','Paused')}</small></div>
+   main=<><div className="row album">{art(str('track'),'music')}<div><strong>{str('track')}</strong><small>{c.fields.track.labels?.[at]}{gap('playing')&&' Playback Unknown'}{readOnly&&compact&&known('playing')&&' · '+is('playing','Playing','Paused')}</small></div>
    {compact&&transport('playing')}</div>
    {full&&<><div className="row seek"><small>{known('elapsed')?minutes(n('elapsed')):'Unknown'}</small>{slide('elapsed','thin')}<small>{minutes(c.fields.elapsed.max!)}</small></div>
    {readOnly?<small className="playback">{is('playing','Playing','Paused')}</small>:<div className="row playback">{btn('prev','Previous track',change(-1),'',!known('track'))}{transport('playing')}{btn('next','Next track',change(1),'',!known('track'))}</div>}</>}</>
@@ -165,7 +167,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    glance=metric(n('progress'),'%')
    top=done&&live('running')?btn('refresh','Run again',()=>set('running',true),'round'):transport('running')
    main=<>{full&&<strong className="truncate">{str(backup?'destination':'file')}</strong>}<div className="spread">{glance}<small>{s.running&&!backup?tell('rate','Rate',s.rate+' MB/s'):status}</small></div><Meter value={n('progress')}/>
-    {full&&<small>{backup?'Backup · '+str('scope'):done?'Ready':s.running?(missing(sec)?'Time left Unknown':Math.floor(sec/60)+' min '+Math.floor(sec%60)+' sec left'):known('running')?'Transfer paused':'Transfer Unknown'}</small>}</>
+    {full&&<small>{backup?'Backup · '+str('scope'):done?'Ready':s.running?(missing(sec)?'Time left Unknown':Math.floor(sec/60)+' min '+Math.floor(sec%60)+' sec left'):gap('running')?'Transfer Unknown':'Transfer paused'}</small>}</>
    extra=backup?detail(str('schedule'),str('destination')):detail(missing(n('total')*n('progress'))?'Received Unknown':round(n('total')*n('progress')/100)+' GB received',tell('total','Size',s.total+' GB total'))
    break
  }
@@ -191,7 +193,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    glance=<strong>{text}</strong>
    top=!small&&<small>{text}</small>
    main=!v.length?<>{metric('Unknown')}<Blank name={swt?'Ports':'Bays'} kind="meter"/></>:<>{ports(v,swt)}<div className="spread"><strong>{readOnly&&(swt?'Fastest · ':'Lowest · ')}{swt?'Port':'Bay'} {at+1}</strong><small>{swt?(v[at]?v[at]+' Mbps':'No link'):v[at]+'% health · '+say(arr('temps')[at],'°C')}</small></div></>
-   extra=swt?detail(str('model'),tell('watts','PoE',s.watts+' W PoE')):detail(v.length&&!known('temps')?str('raid')+' · Temperatures Unknown':str('raid'),str('capacity'))
+   extra=swt?detail(str('model'),tell('watts','PoE',s.watts+' W PoE')):detail(v.length&&gap('temps')?str('raid')+' · Temperatures Unknown':str('raid'),str('capacity'))
    break
  }
 
@@ -218,8 +220,8 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  case 'warmth':case 'slider':case 'volume':{
    const warm=id==='warmth',vol=id==='volume',k=vol?'volume':'value'
    if(warm)top=sw()
-   if(vol)top=!live('muted')?!small&&!known('muted')&&<small>Mute Unknown</small>:btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
-   glance=metric(s.muted?'Muted':toggleState==='On'?say(s[k],warm?' K':'%'):toggleState,vol&&small&&!known('muted')?'Mute Unknown':undefined)
+   if(vol)top=!live('muted')?!small&&gap('muted')&&<small>Mute Unknown</small>:btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
+   glance=metric(s.muted?'Muted':toggleState==='On'?say(s[k],warm?' K':'%'):toggleState,vol&&small&&gap('muted')?'Mute Unknown':undefined)
    main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?!live(k)?<div className="spread"><small>Closed</small><small>Open</small></div>:<div className="segment">{['Closed','Half','Open'].map((v,i)=><button type="button" key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
    extra=warm?detail(str('room'),toggleState):vol?detail(str('source'),str('group')):detail(str('location'),str('kind'))
    break
@@ -267,13 +269,13 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  }
  case 'queue':case 'logs':case 'task':case 'health':{
    const queue=id==='queue',task=id==='task',health=id==='health'
-   if(queue)top=readOnly?!small&&<Pill text={is('running','Running','Paused')}/>:transport('running')
+   if(queue)top=readOnly||gap('running')?!small&&<Pill text={is('running','Running','Paused')}/>:transport('running')
    const keys=task?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):health?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):['first','second','third']
    const count=keys.every(known)?keys.filter(k=>s[k]).length:NaN // One unknown row makes the total unknown.
    glance=task||health?metric(say(count,'/'+keys.length),task?'done':'online'):<strong className="truncate">{queue?is('running','Running','Paused'):str('first')}</strong>
    if((task||health)&&!small)top=<small>{say(count,' / '+keys.length+' '+(task?'done':'online'))}</small>
-   main=compact&&task?<>{glance}<Meter value={count/keys.length*100}/></>:list(keys.map((k,i)=>task&&!live(k)?<><Icon name={known(k)?s[k]?'check':'circle':'more'} size={16}/><span className="truncate">{c.fields[k].help}</span><small>{is(k,'Done','Open')}</small></>:task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{c.fields[k].labels?.[0]??c.fields[k].help}</span><small className={is(k,'ok','warn')}>{is(k,'Online','Offline')}</small></>:<><Icon name={queue?(i||!known('running')?'clock':s.running?'play':'pause'):known(k)?['check','refresh','wifi'][i]:'more'} size={16}/><span className="truncate">{str(k)}</span></>))
-   extra=queue?detail(s.running===false?'0 workers':tell(known('running')?'workers':'running','Workers',s.workers+' workers'),tell('rate','Rate',s.rate+' jobs/h')):task?detail(str('owner'),'Due '+str('due')):health?detail(str('host'),tell('period','Interval','Every '+s.period+'s')):detail(str('source'),str('retention'))
+   main=compact&&task?<>{glance}<Meter value={count/keys.length*100}/></>:list(keys.map((k,i)=>task&&!live(k)?<><Icon name={known(k)?s[k]?'check':'circle':'more'} size={16}/><span className="truncate">{c.fields[k].help}</span><small>{is(k,'Done','Open')}</small></>:task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{c.fields[k].labels?.[0]??c.fields[k].help}</span><small className={is(k,'ok','warn')}>{is(k,'Online','Offline')}</small></>:<><Icon name={queue?(i||gap('running')?'clock':s.running?'play':'pause'):gap(k)?'more':['check','refresh','wifi'][i]} size={16}/><span className="truncate">{str(k)}</span></>))
+   extra=queue?detail(!gap('running')&&!s.running?'0 workers':tell(known('running')?'workers':'running','Workers',s.workers+' workers'),tell('rate','Rate',s.rate+' jobs/h')):task?detail(str('owner'),'Due '+str('due')):health?detail(str('host'),tell('period','Interval','Every '+s.period+'s')):detail(str('source'),str('retention'))
    break
  }
  case 'counter':case 'number':{

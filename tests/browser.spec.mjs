@@ -165,6 +165,13 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}
     await context.close()
   }
+  { // A connected card that reuses a layout without one of its fields draws what 1.3.0 drew.
+    const p=await browser.newPage(),drawn=JSON.parse(read('tests/drawn-by-1.3.0.json','utf8'))
+    await p.goto(page('both','?fewer&size=Medium'));await p.waitForSelector('[data-fewer] .card')
+    const now=await p.evaluate(()=>Object.fromEntries([...document.querySelectorAll('[data-fewer]')].map(e=>[e.dataset.fewer,e.innerHTML.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()])))
+    const wrong=Object.entries(drawn).filter(([name])=>name.endsWith(' Medium')).filter(([name,text])=>now[name.replace(' Medium','')]!==text).map(([name])=>name+': '+now[name.replace(' Medium','')])
+    ok(engine+' connected cards with fewer fields',!wrong.length&&Object.keys(now).length>150,wrong.length+': '+wrong.slice(0,6).join('; '));await p.close()
+  }
   { // The buttons under a card are for fingers too.
     const name=engine+' 320 touch',context=await browser.newContext({viewport:{width:320,height:874},hasTouch:true,isMobile:true}),p=await context.newPage();p.setDefaultTimeout(6000)
     try{
@@ -187,6 +194,15 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
           await p.locator('[data-door='+id+']').getByRole('button',{name:control}).click();await p.locator('[data-door='+id+']').getByText('PINs need HTTPS').waitFor()}
         await p.locator('[data-door=safe] input[type=range]').fill('30');await p.locator('[data-door=safe]').getByText('PINs need HTTPS').waitFor()
         ok(name+' never asks for a PIN',!asked.length&&await p.locator('dialog').count()===0&&await p.evaluate(()=>window.sent.every(([id])=>id==='lamp')),asked.join())
+      }
+      if(random){ // An app that opens the keypad itself keeps working, with one warning that names nobody.
+        const said=[];p.on('console',m=>{if(m.type()==='warning')said.push(m.text())})
+        for(let i=0;i<2;i++){
+          await p.evaluate(()=>{window.result=window.requestPin({title:'Host title 77',subject:'Attic',profiles:[{id:'1',name:'Robin',length:4}],verify:async()=>({ok:true,message:'',remaining:3,lockedUntil:0})})})
+          await p.locator('dialog.pin-dialog').waitFor();for(const n of '2580')await p.keyboard.press(n);await p.keyboard.press('Enter')
+          ok(name+' an own keypad still works',await p.evaluate(()=>window.result)==='1');await p.locator('dialog').waitFor({state:'detached'})}
+        await p.evaluate(()=>{window.enrollPin({title:'New',subject:'Attic',name:'Robin',length:4,create:async()=>'1'})});await p.locator('dialog.pin-dialog').waitFor();await p.keyboard.press('Escape')
+        ok(name+' one warning, no secret',said.length===1&&/HTTPS/.test(said[0])&&/2\.0/.test(said[0])&&!/2580|Robin|Attic|77/.test(said[0]),JSON.stringify(said))
       }
       if(random){await lampCard.locator('[role=switch][aria-checked=true]').waitFor();ok(name+' sends the command',await p.evaluate(()=>window.sent.length)===1)}
       else{await lampCard.getByText('no safe random numbers').waitFor();ok(name+' sends nothing and says why',await p.evaluate(()=>window.sent.length)===0)}

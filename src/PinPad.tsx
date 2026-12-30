@@ -31,11 +31,16 @@ let count=0
 const emit=()=>listeners.forEach(fn=>fn())
 const subscribe=(fn:()=>void)=>{ listeners.add(fn);return ()=>{listeners.delete(fn)} }
 
+let warned=false
 /** One modal per app. A concurrent or cancelled request never authorizes another action. */
 function present(options:Options):Promise<string|null> {
   const signal='signal' in options ? options.signal : undefined
   if(!listeners.size)console.error('Relay: no PinHost is mounted, so this request was refused.')
   if(active||!listeners.size||signal?.aborted||('profiles' in options&&!options.profiles.length))return Promise.resolve(null)
+  if(globalThis.isSecureContext===false&&!warned){
+    warned=true
+    console.warn('Relay: this page is not on HTTPS, so others on the network can read a PIN that is typed here. Relay 2.0 will refuse it.')
+  }
   return new Promise(resolve=>{
     const key=++count
     const abort=()=>finish(null)
