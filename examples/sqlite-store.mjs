@@ -44,6 +44,7 @@ export function sqlitePinStore(db, transaction = work => {
     : run(`UPDATE ${table} SET ${columns[table].map(name => name + ' = ?')} WHERE slot = ? AND rev = ?`, ...values(table, row), row.slot, row.rev - 1) === 1
   const addCommand = row => insert('relay_pin_command', row, 'ON CONFLICT (slot) DO NOTHING') === 1
   const undo = new Error('undo')
+  const late = new Error('PIN store: the transaction must do its work at once and return the result, not a promise.')
 
   return {
     profile: async slot => find('relay_pin_profile', slot),
@@ -55,18 +56,25 @@ export function sqlitePinStore(db, transaction = work => {
     addGrant: async row => { insert('relay_pin_grant', row) },
     async takeGrant(slot, command) {
       alone()
+      let open = true
       try {
-        return transaction(() => {
+        const done = transaction(() => {
+          if (!open) throw late
           own = true
           if (!run('DELETE FROM relay_pin_grant WHERE slot = ?', slot)) return false
           if (command && !addCommand(command)) throw undo // brings the grant back
           return true
         })
+        if (typeof done !== 'boolean') {
+          Promise.resolve(done).catch(() => {})
+          throw late
+        }
+        return done
       } catch (error) {
         if (error === undo) return false
         throw error
       } finally {
-        own = false
+        open = own = false
       }
     },
     command: async slot => find('relay_pin_command', slot),

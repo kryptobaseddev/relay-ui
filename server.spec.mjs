@@ -76,6 +76,15 @@ for (const db of [new DatabaseSync(':memory:'), new Client(':memory:')]) {
   assert.equal(await send(t, { command, grant }), 'bo', 'the grant still works afterwards')
 }
 assert.throws(() => sqlitePinStore({ exec() {}, prepare() {} }), /inTransaction/)
+for (const wait of [async work => { await null; return work() }, async work => work(), work => { setImmediate(() => { try { work() } catch {} }) }]) {
+  // A transaction that waits is refused, and does not switch the guard off afterwards.
+  const db = new DatabaseSync(':memory:'), store = sqlitePinStore(db, wait), t = setup({ store })
+  await assert.rejects(store.takeGrant('x'), /at once/)
+  await assert.rejects(t.pins.enroll(t.actor(), { userId: 'bo', pin: PIN }))
+  await new Promise(setImmediate)
+  db.exec('BEGIN')
+  await assert.rejects(store.dropCounters('x'), /connection of its own/)
+}
 { // The contract notices a store that reads first and writes later.
   const slow = memoryPinStore(), save = slow.saveCounter, seen = new Map()
   slow.saveCounter = async row => { const fits = (seen.get(row.slot) ?? 0) === row.rev - 1; await null; if (fits) seen.set(row.slot, row.rev); await save(row); return fits }
