@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup as html} from 'react-dom/server'
-import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
+import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,requestId,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
 import * as contract from '@kryptobaseddev/relay-ui/contract'
 import {MemoryTransport} from '@kryptobaseddev/relay-ui/testing'
 
@@ -90,6 +90,19 @@ const ask=async()=>false
 for(const url of ['https://hub.example/api','http://localhost:3000/api','http://127.0.0.1/api'])new HttpGatewayAccess(url,ask)
 for(const url of ['http://hub.example/api','http://192.0.2.4/api','http://localhost.example/api','https://a:b@hub.example/'])assert.throws(()=>new HttpGatewayAccess(url,ask))
 
+// Plain HTTP on a home address has no crypto.randomUUID. An ID is still random, or nothing is sent.
+{
+  const real=globalThis.crypto,use=value=>Object.defineProperty(globalThis,'crypto',{value,configurable:true,writable:true})
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  try{
+    assert.match(requestId(),uuid)
+    use({getRandomValues:array=>real.getRandomValues(array)})
+    const made=Array.from({length:200},requestId)
+    assert.ok(made.every(id=>uuid.test(id))&&new Set(made).size===200)
+    for(const none of [undefined,{}]){use(none);assert.throws(requestId,/no safe random numbers.*Nothing was sent/)}
+  }finally{use(real)}
+}
+
 // Styles stay inside .relay and use only their own tokens.
 const css=readFileSync('dist/lib/styles.css','utf8')
 const rules=css.replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^}]*\})*\}/g,'').replace(/@(?:media|container)[^{]+\{/g,'')
@@ -97,6 +110,7 @@ for(const [,sel] of rules.matchAll(/([^{}]+)\{[^{}]*\}/g))assert.ok(sel.includes
 for(const [name] of css.matchAll(/--[a-zA-Z][\w-]*/g))assert.ok(name.startsWith('--relay-'),'unprefixed token '+name)
 for(const [,name] of css.matchAll(/@keyframes ([\w-]+)/g))assert.ok(name.startsWith('relay-'))
 const code=readdirSync('dist/lib').filter(f=>f.endsWith('.js')).map(f=>readFileSync('dist/lib/'+f,'utf8')).join('\n')
+assert.ok(!/Math\.random/.test(code),'Math.random in the library')
 assert.ok(!/PinVault|demo:porch'|data:image|setInterval\(\(\)=>\{\s*const p/.test(code),'demo code in the library')
 // Server code stays apart: none of it in the browser files, and no React, Node or framework in the plain server entry.
 assert.ok(!/PBKDF2|relay-pin|better-auth|createPins/.test(code),'server code in the browser files')

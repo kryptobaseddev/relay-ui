@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { GatewayAccess } from './GatewayAccess'
 import { HubCard } from './Card'
 import { layoutOf, protectsView, reduce, settles, validate, type Size, type Spec } from './catalog'
+import { requestId } from './request-id'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
 
 export type ConnectedCardProps = {
@@ -172,7 +173,7 @@ function connect(source: Source, render: (view: View) => void) {
     saving = true
     display()
     try {
-      const command = { action, args, expectedRevision: base.revision, requestId: crypto.randomUUID() }
+      const command = { action, args, expectedRevision: base.revision, requestId: requestId() }
       const ack = secure
         ? await access!.send(entityId, command, request!.signal)
         : await transport.send(entityId, command, signal)

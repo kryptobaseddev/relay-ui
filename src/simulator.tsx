@@ -5,6 +5,7 @@ import {useRef,useEffect,useState,useSyncExternalStore} from 'react'
 import {seed,lookup,reduce,settles,validate,type Spec} from './catalog'
 import {MemoryTransport,type State,type Command,type Snapshot} from './transport'
 import {HubCard, type CardProps} from './Card'
+import {requestId} from './request-id'
 import {demoArt} from './demo-art'
 const bus=new MemoryTransport(seed,reduce)
 export type Log={id:string;when:string;kind:string;verifiedBy?:string;command?:Command;response:Snapshot}
@@ -38,7 +39,7 @@ export const applyInput=async(c:Spec,s:State)=>{
 const paused=new Set<string>()
 export const issue=async(c:Spec,action:string,args:State)=>{
  const before=bus.peek(c.id)
- const command={action,args,expectedRevision:before.revision,requestId:crypto.randomUUID?.()??'req-'+Date.now()+'-'+Math.random()}
+ const command={action,args,expectedRevision:before.revision,requestId:requestId()}
  reduce(c.id,before.state,action,args)
  const secure=vault.isSecure(c.id)
  if(paused.has(c.id))return false

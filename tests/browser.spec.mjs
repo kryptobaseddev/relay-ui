@@ -127,6 +127,18 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}
     ok(name+' no page errors',!errors.length,errors.join().slice(0,300));await context.close()
   }
+  for(const random of [true,false]){ // Plain HTTP on a home address: the browser itself leaves crypto.randomUUID out.
+    const name=engine+(random?' plain HTTP':' no random numbers'),context=await browser.newContext(),p=await context.newPage();p.setDefaultTimeout(6000)
+    try{
+      await p.route('http://hub.home.test/**',r=>r.fulfill({contentType:'text/html',body:read(out+'/both.html','utf8')}))
+      if(!random)await p.addInitScript(()=>Object.defineProperty(window,'crypto',{value:undefined}))
+      await p.goto('http://hub.home.test/');const lampCard=p.locator('[data-door=lamp]');await lampCard.getByRole('switch').click()
+      ok(name+' has no randomUUID',await p.evaluate(()=>!isSecureContext&&!window.crypto?.randomUUID))
+      if(random){await lampCard.locator('[role=switch][aria-checked=true]').waitFor();ok(name+' sends the command',await p.evaluate(()=>window.sent.length)===1)}
+      else{await lampCard.getByText('no safe random numbers').waitFor();ok(name+' sends nothing and says why',await p.evaluate(()=>window.sent.length)===0)}
+    }catch(e){ok(name+' run',false,String(e).slice(0,600))}
+    await context.close()
+  }
   await browser.close()
 }
 console.log('Browser checks: '+good+' passed, '+bad+' failed.')

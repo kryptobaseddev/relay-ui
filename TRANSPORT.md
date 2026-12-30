@@ -61,7 +61,7 @@ To exercise the same component offline, import `MemoryTransport` and the catalog
 
 `ConnectedCard` subscribes on mount, validates incoming fields with `validate` and checks outgoing intents with the catalog reducer. A custom transport must deliver its current snapshot on subscribe and enforce the revision check on writes. A new device, transport or spec resets the view and cancels unfinished work. Keep the same spec object for the same device.
 
-Dial, slider and color changes preview locally for 250 ms after the last input. A newer interaction replaces an unsent preview. A revision change during that interval cancels the preview. While a command is pending, controls are unavailable. A failed write, invalid reading or subscription error stops the connection and marks any displayed data as last known. **Reconnect** fetches fresh state without repeating the command. The wrapper requires a secure browser context for `crypto.randomUUID()` and uses the browser's `inert` attribute. Add an application timeout or connection watchdog for gateways that can stall. The standalone catalog uses its own simulator for inspection and command tracing.
+Dial, slider and color changes preview locally for 250 ms after the last input. A newer interaction replaces an unsent preview. A revision change during that interval cancels the preview. While a command is pending, controls are unavailable. A failed write, invalid reading or subscription error stops the connection and marks any displayed data as last known. **Reconnect** fetches fresh state without repeating the command. Request IDs also work on a plain HTTP home address: `requestId()` uses `crypto.randomUUID()` where the browser has it and `crypto.getRandomValues()` where it does not. Without either, the card shows an error and sends nothing. PINs still need HTTPS. The wrapper uses the browser's `inert` attribute. Add an application timeout or connection watchdog for gateways that can stall. The standalone catalog uses its own simulator for inspection and command tracing.
 
 ## Require a PIN for connected cards
 
@@ -136,7 +136,7 @@ A custom `GatewayAccess.send(entityId, command, signal)` can replace this protoc
 ## Lower-level client example
 
 ```ts
-import { HttpTransport } from '@kryptobaseddev/relay-ui'
+import { HttpTransport, requestId } from '@kryptobaseddev/relay-ui'
 import type { Snapshot, Transport } from '@kryptobaseddev/relay-ui'
 
 const transport: Transport = new HttpTransport('/api', { credentials: 'same-origin' })
@@ -158,7 +158,7 @@ function watchDimmer(id: string, render: (s: Snapshot) => void, fail: (err: Erro
         action: 'setBrightness',
         args: { brightness },
         expectedRevision: latest.revision,
-        requestId: crypto.randomUUID(),
+        requestId: requestId(),
       }
       accept(await transport.send(id, command, controller.signal))
     },
