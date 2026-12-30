@@ -15,9 +15,11 @@ export type ConnectedCardProps = {
   wire?: boolean
   inspect?: () => void
   artwork?: Record<string, string>
+  /** Draw values only. Nothing can be pressed, and no command is sent. */
+  readOnly?: boolean
 }
 
-type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access'>
+type Source = Pick<ConnectedCardProps, 'transport' | 'entityId' | 'spec' | 'secure' | 'access' | 'readOnly'>
 type View = {
   source: Source
   snapshot?: Snapshot
@@ -35,7 +37,7 @@ type View = {
 const useBrowserLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect
 
 function connect(source: Source, render: (view: View) => void) {
-  const { transport, entityId, spec, secure, access } = source
+  const { transport, entityId, spec, secure, access, readOnly } = source
   const controller = new AbortController()
   const { signal } = controller
   let unsubscribe: (() => void) | undefined
@@ -124,7 +126,7 @@ function connect(source: Source, render: (view: View) => void) {
       source, snapshot, preview, saving,
       gate: gated ? { opening: !!opening, unlock: access?.openView ? unlock : undefined, hide } : undefined,
       send(action, args) {
-        if (signal.aborted || saving || !snapshot || (secure && !access)) return
+        if (readOnly || signal.aborted || saving || !snapshot || (secure && !access)) return
         if (gated && (doc?.hidden || Date.now() >= until)) return hide()
         if (snapshot !== current) return fail(new TransportError(409, 'Stale view'))
         try {
@@ -213,9 +215,9 @@ function connect(source: Source, render: (view: View) => void) {
 }
 
 /** Bind one catalog card to a device. Keep the transport and spec stable across renders. */
-export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access }: ConnectedCardProps) {
+export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, artwork, secure, access, readOnly }: ConnectedCardProps) {
   const [attempt, retry] = useState(0)
-  const source = useMemo(() => ({ transport, entityId, spec, secure, access }), [transport, entityId, spec, secure, access, attempt])
+  const source = useMemo(() => ({ transport, entityId, spec, secure, access, readOnly }), [transport, entityId, spec, secure, access, readOnly, attempt])
   const [view, setView] = useState<View>()
   useEffect(() => connect(source, setView), [source])
 
@@ -257,11 +259,12 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
         : <span role="status">Protected view unavailable.</span>}
     </article></div>
   }
+  const ungated = secure && !access && !readOnly // A card that sends nothing needs no gateway to be read.
   // A confirmation belongs to one specific revision. Reset it if the device changes.
   const resetOnUpdate = ['lock', 'alarm', 'number'].includes(layoutOf(spec))
   return <div ref={root} onClickCapture={note} aria-busy={saving}>
-    {snapshot && <div inert={saving || !!error || (secure && !access)}>
-      <HubCard pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
+    {snapshot && <div inert={saving || !!error || ungated}>
+      <HubCard readOnly={readOnly} pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
         send={(action, args) => { remember(); send(action, args) }} wire={wire} artwork={artwork} inspect={gate ? undefined : inspect} />
     </div>}
@@ -272,6 +275,6 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
     {error ? <div role="alert">
       <p>{snapshot ? 'Last known state. ' : ''}{error}</p>
       <button type="button" className="btn" onClick={() => retry(n => n + 1)}>Reconnect</button>
-    </div> : <div role="status">{secure && !access ? 'Protected writes require a gateway.' : saving ? (secure ? 'Authorizing…' : 'Saving…') : preview ? 'Preview' : ''}</div>}
+    </div> : <div role="status">{ungated ? 'Protected writes require a gateway.' : saving ? (secure ? 'Authorizing…' : 'Saving…') : preview ? 'Preview' : ''}</div>}
   </div>
 }

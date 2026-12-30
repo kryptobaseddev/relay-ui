@@ -130,6 +130,33 @@ assert.throws(()=>reduce(light,without('light','color'),'setBrightness',{brightn
 assert.throws(()=>reduce(light,seed.light,'setPower',{on:undefined}))
 assert.throws(()=>reduce(request,without('request','decision'),'decide',{decision:'Approved'}))
 
+// Read only: the values, and nothing to press, on every card and size.
+const usable=/<(button|input|select|textarea|form|fieldset|label|a)\b|role="(switch|slider|button)"|tabindex|class="[^"]*\b(switch|segment|pick|ib|btn)\b/
+for(const c of cards){
+  for(const size of sizes)for(const state of [seed[c.id],{}])for(const wire of [false,true]){
+    const out=bare(c,state,size,{readOnly:true,wire}).replace(/<article[^>]*>/,'')
+    assert.ok(!usable.test(out),c.id+' '+size+' offers '+out.match(usable)?.[0])
+    assert.ok(!broken.test(out)&&!out.includes('<div class="body"></div>'),c.id+' '+size)
+  }
+  // No reading gets lost with its control.
+  for(const key of Object.keys(c.fields)){
+    const out=words(bare(c,{...without(c.id,key),...(c.id==='backup'&&key==='running'&&{progress:50})},'Large',{readOnly:true}))
+    assert.ok(out.includes('Unknown'),c.id+' read only does not show '+key+':'+out)
+  }
+  if(c.id!=='number')assert.ok(!words(bare(c,seed[c.id],'Large',{readOnly:true})).includes('Unknown'),c.id)
+}
+{
+  let context,sent=0
+  bare({...own,render:given=>{context=given;return{glance:'',main:''}}},seed.light,'Large',{readOnly:true,send(){sent++}})
+  context.set('brightness',20)
+  assert.ok(context.readOnly&&sent===0,'an own card cannot send either')
+  bare({...own,render:given=>{context=given;return{glance:'',main:''}}},seed.light,'Large',{send(){sent++}})
+  context.set('brightness',20)
+  assert.ok(!context.readOnly&&sent===1)
+}
+assert.ok(bare(light,seed.light,'Medium',{readOnly:true}).includes('aria-valuetext="80 %"'))
+assert.match(words(bare(raid,seed.raid,'Medium',{readOnly:true})),/Bay\s+3\s+96% health · 38°C/,'the weakest drive, as nobody can pick one')
+
 // Plain HTTP on a home address has no crypto.randomUUID. An ID is still random, or nothing is sent.
 {
   const real=globalThis.crypto,use=value=>Object.defineProperty(globalThis,'crypto',{value,configurable:true,writable:true})

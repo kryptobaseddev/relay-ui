@@ -22,8 +22,11 @@ export type Field = {
   /** Display names, in the order of the options or list items. */
   labels?:string[]
 }
-/** What a custom layout receives. `set` sends the declared action of one writable field. */
-export type CardContext = { spec:Spec; size:Size; state:State; set:(field:string,value:State[string])=>void }
+/**
+ * What a custom layout receives. `set` sends the declared action of one writable field.
+ * With `readOnly`, draw no controls; `set` then does nothing. A field missing from `state` is unknown.
+ */
+export type CardContext = { spec:Spec; size:Size; state:State; set:(field:string,value:State[string])=>void; readOnly?:boolean }
 export type CardParts = { glance:ReactNode; main:ReactNode; top?:ReactNode; extra?:ReactNode }
 export type Spec = {
   id:string; title:string; category:Category; label:string; icon:string; accent:string

@@ -3,14 +3,14 @@ import {Icon} from './Icon'
 import {nearestStep,nextStep} from './catalog'
 // Rounded, because a server and a browser can differ in the last digits.
 const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
-export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;onSet:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
+export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;/** Leave out to show the values only. */onSet?:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
  const span=max-min,gone=missing(target),a=147+246*(target-min)/span
  off=off||gone
  const arc=(v:number)=>'M'+xy(147,70).join(',')+' A70,70 0 '+(v>327?1:0)+',1 '+xy(v,70).join(',')
  const grad=useId()
  const set=(next:number)=>{
    const allowed=nearestStep({min,max,step},next)
-   if(allowed!==target)onSet(allowed)
+   if(allowed!==target)onSet?.(allowed)
  }
  const up=nextStep({initial:target,help:'',min,max,step},target,1),down=nextStep({initial:target,help:'',min,max,step},target,-1)
  function drag(e: PointerEvent<HTMLDivElement>){
@@ -22,13 +22,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    if(degrees<90)degrees+=360
    set(min+span*(degrees-147)/246)
  }
- return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={gone?undefined:target} aria-valuetext={say(target,' '+unit)}
-   onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e)}}
-   onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e)}}
-   onKeyDown={e=>{
-    const map:Record<string,number>={ArrowUp:up,ArrowRight:up,ArrowDown:down,ArrowLeft:down,Home:min,End:max}
-    if(Object.hasOwn(map,e.key)){e.preventDefault();set(map[e.key])}
-   }}>
+ const face=<>
   <svg viewBox="0 0 180 142" aria-hidden="true">
    <defs><linearGradient id={grad}><stop stopColor="#7685fa"/><stop offset="1" stopColor="var(--relay-accent)"/></linearGradient></defs>
    {Array.from({length:49},(_,i)=>{let d=147+i*246/48,p=xy(d,81),q=xy(d,i%4?84:87)
@@ -37,7 +31,17 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    {!off&&<><path d={arc(a)} fill="none" stroke={'url(#'+grad+')'} strokeWidth="10" strokeLinecap="round"/>
    <circle cx={xy(a,70)[0]} cy={xy(a,70)[1]} r="7" fill="white" stroke="var(--relay-accent)" strokeWidth="3"/></>}
   </svg>
-  <div><strong>{say(target,'°')}</strong><small>Indoor {say(current,'°')}</small></div>
+  <div><strong className={gone?'gone':undefined}>{say(target,'°')}</strong><small>Indoor {say(current,'°')}</small></div>
+ </>
+ if(!onSet)return <div className="dial" role="img" aria-label={'Setpoint '+say(target,' '+unit)}>{face}</div>
+ return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={gone?undefined:target} aria-valuetext={say(target,' '+unit)}
+   onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e)}}
+   onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e)}}
+   onKeyDown={e=>{
+    const map:Record<string,number>={ArrowUp:up,ArrowRight:up,ArrowDown:down,ArrowLeft:down,Home:min,End:max}
+    if(Object.hasOwn(map,e.key)){e.preventDefault();set(map[e.key])}
+   }}>
+  {face}
  </div>
 }
 /** True for a value that nobody read: absent, not a number, or a list with a gap. */
@@ -92,7 +96,7 @@ export function Bars({values,solar=false,compact=false}:{values:number[];solar?:
  return <div className={'bars'+(n>16?' many':'')} role="img" aria-label={n<=24?values.join(', ')+unit:n+' values, average '+avg(values)+unit+', highest '+most+unit}>{bars.map((v,i)=><i key={i} style={{height:Math.max(2,v/(solar?Math.max(0.1,most):100)*100)+'%'}} title={v+(solar?' kWh':'%')}>{!compact&&(solar?n<=24&&i%7===0:n<=16)&&<small>{solar?hour(i):i+1}</small>}</i>)}</div>
 }
 export function Pill({text,icon}:{text:string;icon?:string}){
- return <span className="pill">{icon&&<Icon name={icon} size={14}/>}{text}</span>
+ return <span className={'pill'+(text==='Unknown'?' gone':'')}>{icon&&<Icon name={icon} size={14}/>}{text}</span>
 }
 export function Meter({value,label='Level',text}:{value:number;label?:string;text?:string}){
  if(missing(value))return <Blank name={label} kind="meter"/>

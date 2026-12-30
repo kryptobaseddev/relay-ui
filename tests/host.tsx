@@ -32,6 +32,10 @@ function Try({spec}:{spec:Spec}){
   if(spec.id==='lock')Object.assign(window,{setLock:(locked:boolean)=>set(old=>({...old,locked}))})
   return <div data-cell={spec.id} data-error={error}><HubCard inspect={spec.id==='camera'?()=>{}:undefined} spec={spec} size={size} state={state} send={(a,x)=>{try{set(reduce(spec,state,a,x))}catch(e){fail(String(e))}}}/></div>
 }
+// Every card with the additions of 1.4, chosen in the address.
+function Board(){return <RelayRoot theme={query.get('theme')==='light'?'light':'dark'}><div id="grid" style={query.has('width')?{gridTemplateColumns:`repeat(auto-fill,${query.get('width')}px)`}:undefined}>
+  {cards.map(c=><div key={c.id} data-cell={c.id}><HubCard spec={c} size={size} state={query.has('missing')?{}:seed[c.id]} readOnly={query.has('readonly')} send={(a,x)=>{sent.push([c.id,x])}}/></div>)}
+</div></RelayRoot>}
 function App(){return <>
   <h1 id="host-h1">Host title</h1><button id="host-button">Host button</button><small id="host-small">Host note</small>
   <RelayRoot theme={query.get('theme')==='light'?'light':'dark'}><div id="grid">
@@ -42,4 +46,4 @@ function App(){return <>
   </div></RelayRoot>
   {/* Outside RelayRoot on purpose: the keypad must still look right. */}
   <PinHost theme={query.get('theme')==='light'?'light':'dark'}/></>}
-createRoot(document.getElementById('root')!).render(<App/>)
+createRoot(document.getElementById('root')!).render(query.has('board')?<Board/>:<App/>)

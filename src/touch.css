@@ -5,7 +5,7 @@
 .card.Compact .album .art{width:50px;height:50px}
 /* Long lists wrap and scroll inside the card. */
 .card .ports.many{flex-wrap:wrap;overflow:auto;min-height:0;scrollbar-width:thin}
-.card .ports.many button{flex:1 0 44px}
+.card .ports.many>*{flex:1 0 44px}
 .pin-dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 /* Fingers get 44 px. The look stays the same, only the area that reacts grows. */
 @media(pointer:coarse){
@@ -25,3 +25,14 @@
 .card .donut.blank{border-radius:50%;border-width:2px}
 .card .donut.blank:before{display:none}
 .card .graph.blank,.card .bars.blank{margin-bottom:0}
+.card .dial .gone{font-size:1.35rem;letter-spacing:-.02em;padding:0}
+.card .pill.gone{color:var(--relay-muted);background:var(--relay-control)}
+.card header small{white-space:nowrap;flex:none}
+/* Read only: values, and nothing that looks as if it could be pressed. */
+.card.readonly:hover{border-color:var(--relay-border)}
+.card.readonly:hover .token{transform:none}
+.card.readonly .ports>*{background:none;border-color:var(--relay-line)}
+.card .dial:only-child{max-width:none}
+.card .shade i{width:20px;height:20px;border-radius:50%;border:1px solid #8882}
+.card .shade span{margin-left:auto;font-variant-numeric:tabular-nums}
+.card small.playback{text-align:center;margin:0}

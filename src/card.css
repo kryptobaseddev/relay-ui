@@ -111,7 +111,7 @@
 .card .bars i{background:linear-gradient(var(--relay-accent),color-mix(in srgb,var(--relay-accent) 42%,transparent));position:relative;border-radius:4px 4px 1px 1px;flex:1}
 .bars small{position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-style:normal}
 .ports,.cells{display:flex;gap:5px}
-.ports button{background:var(--relay-control);color:var(--relay-sub);height:50px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;flex:1;border:1px solid var(--relay-border);border-radius:6px;font-size:.84rem}
+.ports>*{background:var(--relay-control);color:var(--relay-sub);height:50px;display:flex;flex-direction:column;gap:9px;align-items:center;justify-content:center;flex:1;border:1px solid var(--relay-border);border-radius:6px;font-size:.84rem}
 .ports i{height:5px;width:10px;border-radius:2px}
 .ports [aria-pressed=true],.tiles [aria-pressed=true]{border-color:var(--relay-tint);background:var(--relay-tone);color:var(--relay-tint)}
 .card fieldset{padding:0;margin:0;min-width:0;border:0}
@@ -154,7 +154,7 @@
 .card.Compact .duplex .metric strong{font-size:1.27rem}
 .card.Compact .donut{max-width:84px}
 .card.Compact .segment button{padding:6px 1px}
-.card.Compact .ports button{height:39px;gap:4px}
+.card.Compact .ports>*{height:39px;gap:4px}
 .card.Compact.camera{padding:0}
 .card.Large .album img{width:70px;height:70px}
 @container (max-width:264px){
@@ -170,7 +170,7 @@
  .card .duplex .metric strong{font-size:1.3rem}
  .card .segment button{font-size:.79rem;padding-inline:3px}
  .card .ports{gap:3px}
- .card .ports button{padding:0}
+ .card .ports>*{padding:0}
  .card .hero{gap:5px}
  .card .pick select{padding-left:9px}
  .card .pick svg:first-child{display:none}
