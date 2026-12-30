@@ -4,7 +4,8 @@ import {nearestStep,nextStep} from './catalog'
 // Rounded, because a server and a browser can differ in the last digits.
 const xy=(d:number,r:number)=>[90+r*Math.cos(d*Math.PI/180),89+r*Math.sin(d*Math.PI/180)].map(v=>Math.round(v*100)/100)
 export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:{target:number;current:number;off:boolean;onSet:(target:number)=>void;min?:number;max?:number;step?:number;unit?:string}){
- const span=max-min,a=147+246*(target-min)/span
+ const span=max-min,gone=missing(target),a=147+246*(target-min)/span
+ off=off||gone
  const arc=(v:number)=>'M'+xy(147,70).join(',')+' A70,70 0 '+(v>327?1:0)+',1 '+xy(v,70).join(',')
  const grad=useId()
  const set=(next:number)=>{
@@ -21,7 +22,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    if(degrees<90)degrees+=360
    set(min+span*(degrees-147)/246)
  }
- return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={target} aria-valuetext={target+' '+unit}
+ return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={gone?undefined:target} aria-valuetext={say(target,' '+unit)}
    onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e)}}
    onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e)}}
    onKeyDown={e=>{
@@ -36,18 +37,26 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
    {!off&&<><path d={arc(a)} fill="none" stroke={'url(#'+grad+')'} strokeWidth="10" strokeLinecap="round"/>
    <circle cx={xy(a,70)[0]} cy={xy(a,70)[1]} r="7" fill="white" stroke="var(--relay-accent)" strokeWidth="3"/></>}
   </svg>
-  <div><strong>{target}°</strong><small>Indoor {current}°</small></div>
+  <div><strong>{say(target,'°')}</strong><small>Indoor {say(current,'°')}</small></div>
  </div>
 }
+/** True for a value that nobody read: absent, not a number, or a list with a gap. */
+export const missing=(v:unknown)=>v===undefined||v===null||v===''||(typeof v==='number'&&!Number.isFinite(v))||(Array.isArray(v)&&(!v.length||!v.every(Number.isFinite)))
+/** The value with its unit, or the word Unknown. A calculation with an unknown part ends here as NaN. */
+export const say=(v:unknown,after='')=>missing(v)?'Unknown':String(v)+after
+/** Stands where a chart or a level would be. Dashed, so it cannot pass for an empty or zero one. */
+export const Blank=({name,kind}:{name:string;kind:string})=><div className={kind+' blank'} role="img" aria-label={name+': Unknown'}/>
 export const round=(n:number)=>Math.round(n*100)/100
 export const sum=(a:number[])=>a.reduce((p,x)=>p+x,0)
 export const avg=(a:number[])=>round(sum(a)/a.length)
 export const end=(a:number[])=>a[a.length-1]
 export function Line({values,second,range,unit,compact}:{values:number[];second?:number[];range:number;unit:string;compact:boolean}){
  const [hover,h]=useState<number|null>(null)
+ const key=useId()
+ if(missing(values))return <Blank name="History" kind="graph"/>
+ if(missing(second))second=undefined
  const pair=(v:number[])=>v.length===1?[v[0],v[0]]:v // One sample still draws a line.
  const a=pair(values.slice(-Math.max(3,Math.ceil(range/24*values.length)))),b=second&&pair(second.slice(-a.length))
- const key=useId()
  const min=Math.min(0,...a), delta=Math.max(...a,...(b||[]),min+0.01)-min
  const x=(i:number)=>i*300/(a.length-1),y=(v:number)=>82-((v-min)/delta)*74
  const line=(vs:number[])=>vs.reduce((p,v,i)=>{
@@ -76,6 +85,7 @@ export function grouped(values:number[]){
  return per<2?values:Array.from({length:Math.ceil(values.length/per)},(_,i)=>Math.max(...values.slice(i*per,(i+1)*per)))
 }
 export function Bars({values,solar=false,compact=false}:{values:number[];solar?:boolean;compact?:boolean}){
+ if(missing(values))return <Blank name="Values" kind="bars"/>
  const unit=solar?' kWh':'%',n=values.length,most=Math.max(...values)
  const bars=grouped(values)
  const hour=(i:number)=>String((n<=18?6+i:i)%24).padStart(2,'0')+':00'
@@ -84,7 +94,8 @@ export function Bars({values,solar=false,compact=false}:{values:number[];solar?:
 export function Pill({text,icon}:{text:string;icon?:string}){
  return <span className="pill">{icon&&<Icon name={icon} size={14}/>}{text}</span>
 }
-export function Meter({value}:{value:number}){
- return <div className="meter" role="meter" aria-label="Level" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><i style={{width:value+'%'}}/></div>
+export function Meter({value,label='Level',text}:{value:number;label?:string;text?:string}){
+ if(missing(value))return <Blank name={label} kind="meter"/>
+ return <div className="meter" role="meter" aria-label={label} aria-valuetext={text} aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><i style={{width:value+'%'}}/></div>
 }
 

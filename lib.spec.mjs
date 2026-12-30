@@ -90,6 +90,46 @@ const ask=async()=>false
 for(const url of ['https://hub.example/api','http://localhost:3000/api','http://127.0.0.1/api'])new HttpGatewayAccess(url,ask)
 for(const url of ['http://hub.example/api','http://192.0.2.4/api','http://localhost.example/api','https://a:b@hub.example/'])assert.throws(()=>new HttpGatewayAccess(url,ask))
 
+// A missing reading is said to be unknown. It never turns into 0, off or a sample value.
+const bare=(spec,state,size='Large',more={})=>html(h(HubCard,{spec,state,size,send(){},...more}))
+const words=markup=>markup.replace(/<select.*?<\/select>/gs,list=>list.match(/selected="">([^<]*)/)?.[1]??'').replace(/<input[^>]*placeholder="Unknown"[^>]*value=""[^>]*>/g,'Unknown').replace(/<[^>]+>/g,' ')
+const without=(id,...keys)=>Object.fromEntries(Object.entries(seed[id]).filter(([key])=>!keys.includes(key)))
+const broken=/NaN|Infinity|undefined|null|\[object/
+for(const c of cards){
+  for(const size of sizes)for(const empty of [{},Object.fromEntries(Object.keys(c.fields).map(key=>[key,undefined])),Object.fromEntries(Object.keys(c.fields).map(key=>[key,null]))]){
+    const out=bare(c,empty,size)
+    assert.ok(words(out).includes('Unknown'),c.id+' '+size+' does not say Unknown')
+    assert.ok(!broken.test(out),c.id+' '+size+' '+out.match(broken))
+    assert.ok(!/aria-checked|aria-valuenow| checked|LIVE/.test(out),c.id+' '+size+' shows a state nobody read')
+    assert.ok(!/(^|\s)-?0(\.0)?\s*(%|°|\/|W|GB|TB|kW|kWh|clients|workers|jobs|active|cores)/.test(words(out).replace('0%  Target','')),c.id+' '+size+' shows zero: '+words(out))
+  }
+  for(const key of Object.keys(c.fields)){
+    const out=bare(c,{...without(c.id,key),...(c.id==='backup'&&key==='running'&&{progress:50})}) // A finished backup is finished either way.
+    assert.ok(words(out).includes('Unknown'),c.id+' without '+key+' does not say Unknown')
+    assert.ok(!broken.test(out),c.id+' without '+key+' '+out.match(broken))
+    validate(c,without(c.id,key),{partial:true})
+    assert.throws(()=>validate(c,without(c.id,key)),'a full state stays required unless the caller says otherwise')
+  }
+  validate(c,{},{partial:true})
+  assert.throws(()=>validate(c,{nope:1},{partial:true}))
+  assert.throws(()=>validate(c,{[Object.keys(c.fields)[0]]:null},{partial:true}))
+}
+assert.ok(!words(bare(storage,without('storage','other'))).includes('6.6'),'no total from an incomplete sum')
+assert.ok(words(bare(storage,without('storage','other'))).includes('4.2 TB'),'what is known stays')
+assert.ok(!/\d+ ?%/.test(words(bare(lookup.memory,without('memory','used')))))
+assert.ok(!/In range|Low|High/.test(words(bare(lookup.humidity,without('humidity','value')))))
+assert.ok(!words(bare(lookup.health,without('health','sync'))).includes('Offline'))
+assert.ok(words(bare(raid,without('raid','temps'))).includes('99% health · Unknown'))
+assert.ok(!bare(lookup.camera,{...without('camera','privacy'),frame:'/porch.jpg'}).includes('porch.jpg'),'no picture while privacy is unknown')
+assert.ok(words(bare(light,without('light','brightness'),'Small')).includes('On'))
+assert.throws(()=>validate(storage,{capacity:12,media:99},{partial:true}))
+assert.throws(()=>validate(light,{brightness:0,on:true},{partial:true}))
+assert.equal(reduce(light,without('light','color'),'setPower',{on:false}).on,false)
+assert.ok(!('color' in reduce(light,without('light','color'),'setPower',{on:false})),'a command does not fill in what is unknown')
+assert.throws(()=>reduce(light,without('light','color'),'setBrightness',{brightness:900}))
+assert.throws(()=>reduce(light,seed.light,'setPower',{on:undefined}))
+assert.throws(()=>reduce(request,without('request','decision'),'decide',{decision:'Approved'}))
+
 // Plain HTTP on a home address has no crypto.randomUUID. An ID is still random, or nothing is sent.
 {
   const real=globalThis.crypto,use=value=>Object.defineProperty(globalThis,'crypto',{value,configurable:true,writable:true})

@@ -257,12 +257,14 @@ function stepAt(f:Pick<Field,'min'|'max'|'step'>,count:number){
  return clean(from+Math.min(last,f.min===undefined?count:Math.max(0,count))*step)
 }
 const onStep=(f:Field,v:number)=>!f.step||Math.abs((v-(f.min??0))/f.step-Math.round((v-(f.min??0))/f.step))<1e-6
-export function validate(c:Spec,s:State){
+/** Every field is required. With `partial`, a field may be left out: the card then says that it is unknown. */
+export function validate(c:Spec,s:State,{partial=false}:{partial?:boolean}={}){
  const kind=layoutOf(c)
  const bad=(k:string):never=>{throw Error('Invalid '+k+' for '+c.title)}
  if(!s||typeof s!=='object'||Object.keys(s).some(k=>!Object.hasOwn(c.fields,k)))bad('fields')
  for(const [key,f] of Object.entries(c.fields)){
   const v=s[key]
+  if(partial&&v===undefined)continue
   if(typeof v!==typeof f.initial)bad(key)
   if(typeof v==='string'&&(!v.trim()||v.length>128||(f.options&&!f.options.includes(v))))bad(key)
   // Devices report what they measure. Only a value someone sets must land on a step, see reduce.
@@ -270,14 +272,14 @@ export function validate(c:Spec,s:State){
   if(typeof v==='number'&&!off&&(!Number.isFinite(v)||v<(f.min??-Infinity)||v>(f.max??Infinity)))bad(key)
   if(Array.isArray(f.initial)&&(!Array.isArray(v)||!v.length||v.length>1000||!v.every(n=>Number.isFinite(n)&&n>=(f.min??-Infinity)&&n<=(f.max??Infinity)&&(f.unit!=='%'||n<=100))))bad(key)
  }
- if(kind==='traffic'&&(s.down as number[]).length!==(s.up as number[]).length)bad('sample count')
- if(kind==='raid'&&(s.health as number[]).length!==(s.temps as number[]).length)bad('drive count')
+ if(kind==='traffic'&&s.down&&s.up&&(s.down as number[]).length!==(s.up as number[]).length)bad('sample count')
+ if(kind==='raid'&&s.health&&s.temps&&(s.health as number[]).length!==(s.temps as number[]).length)bad('drive count')
  if(kind==='player'&&s.playing&&s.elapsed===c.fields.elapsed.max)bad('playhead at end')
- if(kind==='storage'&&Number(s.media)+Number(s.backups)+Number(s.other)>Number(s.capacity)+1e-7)bad('allocation')
+ if(kind==='storage'&&Number(s.media??0)+Number(s.backups??0)+Number(s.other??0)>Number(s.capacity)+1e-7)bad('allocation')
  if(kind==='memory'&&s.used>s.total)bad('used memory')
  if(kind==='humidity'&&s.low>=s.high)bad('target range')
- if(kind==='light'&&!/^#[0-9a-f]{6}$/i.test(String(s.color)))bad('color')
- if(kind==='camera'&&s.frame!=='demo:porch'&&!/^\/[a-z0-9_/-]+\.(png|jpg|webp)$/i.test(String(s.frame)))bad('local frame path')
+ if(kind==='light'&&s.color!==undefined&&!/^#[0-9a-f]{6}$/i.test(String(s.color)))bad('color')
+ if(kind==='camera'&&s.frame!==undefined&&s.frame!=='demo:porch'&&!/^\/[a-z0-9_/-]+\.(png|jpg|webp)$/i.test(String(s.frame)))bad('local frame path')
  if(kind==='camera'&&String(s.frame).startsWith('//'))bad('local frame path')
  if(['backup','download'].includes(kind)&&s.progress===100&&s.running)bad('finished job')
  return s
@@ -290,6 +292,7 @@ export function reduce(card:string|Spec,state:State,action:string,args:State){
  const key=commands(c).find(([,f])=>f.write===action)?.[0]
  if(!key||Object.keys(args).length!==1||!Object.hasOwn(args,key))throw Error('Unsupported action or arguments')
  const wanted=args[key]
+ if(wanted===undefined)throw Error('Unsupported action or arguments')
  if(typeof wanted==='number'&&!onStep(c.fields[key],wanted))throw Error('Invalid '+key+' for '+c.title)
  const next={...state,...args}
  if(id==='request'&&(state.decision!=='Pending'||args.decision==='Pending'))throw Error('Choose Approve or Deny on a pending request')
@@ -301,6 +304,7 @@ export function reduce(card:string|Spec,state:State,action:string,args:State){
  // Some lights report brightness 0 while off. On needs a visible level.
  if(id==='light'&&next.on&&next.brightness===0)next.brightness=c.fields.brightness.min||c.fields.brightness.step||1
  if(id==='volume'&&key==='volume')next.muted=false
- return validate(c,next)
+ // What was unknown before the command is still unknown.
+ return validate(c,next,{partial:true})
 }
 

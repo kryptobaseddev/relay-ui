@@ -147,7 +147,7 @@ function connect(source: Source, render: (view: View) => void) {
   function receive(snap: Snapshot) {
     if (signal.aborted || (current && snap.revision <= current.revision)) return
     try {
-      validate(spec, snap.state)
+      validate(spec, snap.state, { partial: true }) // A field the device did not report shows as Unknown.
       // A newer authoritative revision supersedes a pending secure prompt.
       // An acknowledgment can arrive over the subscription before the HTTP reply.
       if (pending) {

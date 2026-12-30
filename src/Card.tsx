@@ -1,6 +1,6 @@
 import {useState, useEffect, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Icon'
-import {Dial,Line,Bars,grouped,Pill,Meter,round,avg,end,sum} from './Visuals'
+import {Dial,Line,Bars,Blank,grouped,Pill,Meter,round,avg,end,sum,say,missing} from './Visuals'
 import {layoutOf,nextStep,quality,type Spec,type Size} from './catalog'
 import type {State} from './transport'
 
@@ -9,57 +9,66 @@ const palette=['#ffbd60','#ffe7b5','#fcfcf5','#89c6ff','#b299ff','#ff92ad']
 const modes:Record<string,string>={Cool:'snow',Heat:'fire',Auto:'fan',Off:'power'}
 const css=(v:Record<string,string|number>)=>v as CSSProperties
 function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;label:string}){
- const [draft,set]=useState(String(value))
- useEffect(()=>set(String(value)),[value])
- return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
+ const shown=missing(value)?'':String(value)
+ const [draft,set]=useState(shown)
+ useEffect(()=>set(shown),[shown])
+ return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required placeholder="Unknown" aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
 }
 export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void;
  /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
  artwork?:Record<string,string>}
-export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwork}:CardProps){
+export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork}:CardProps){
+ // Only what is known. A field that is absent here is unknown, and every line below has to say so.
+ const s:State=Object.fromEntries(Object.entries(state).filter(([,v])=>!missing(v)))
  const [range,setRange]=useState(24)
  const [slot,setSlot]=useState(0)
  const [confirm,ask]=useState<State|null>(null)
  useEffect(()=>ask(null),[s.locked,s.mode,c.id]) // A confirmation belongs to the state it was asked for.
  const id=layoutOf(c),small=size==='Small',compact=size==='Compact',large=size==='Large',full=!small&&!compact
- const n=(k:string)=>Number(s[k]),str=(k:string)=>String(s[k]),arr=(k:string)=>s[k] as number[]
+ const known=(k:string)=>s[k]!==undefined
+ const n=(k:string)=>known(k)?Number(s[k]):NaN,str=(k:string)=>say(s[k]),arr=(k:string)=>(s[k]??[]) as number[]
+ const is=(k:string,yes:string,no:string)=>known(k)?(s[k]?yes:no):'Unknown'
+ const tell=(k:string,name:string,text:string)=>known(k)?text:name+' Unknown'
  const set=(k:string,v:State[string])=>send(c.fields[k].write!,{[k]:v})
- const accent=id==='light'&&s.on?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
+ const accent=id==='light'&&s.on&&known('color')?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
  const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button type="button" className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
- const sw=(k='on')=><button type="button" className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
- const metric=(v:ReactNode,unit?:string)=><div className="metric"><strong>{v}</strong>{unit&&<span>{unit}</span>}</div>
+ // A switch states the opposite of now, so it needs to know what now is.
+ const sw=(k='on')=>known(k)&&<button type="button" className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
+ const metric=(v:ReactNode,unit?:string)=><div className="metric"><strong>{missing(v)?'Unknown':v}</strong>{unit&&!missing(v)&&v!=='Unknown'&&<span>{unit}</span>}</div>
  const slide=(k:string,kind='')=>{
  const f=c.fields[k],value=n(k)
+ if(!known(k))return <Meter value={value} label={f.help}/>
  return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={value+' '+(f.unit??'')} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--relay-pct':(value-(f.min??0))/((f.max??100)-(f.min??0))*100+'%'})}/>
  }
  const seg=(k:string,secure=false)=><div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><button type="button" key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
- const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={str(k)} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
- const stepper=(k:string,child:ReactNode)=><div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',nextStep(c.fields[k],n(k),-1)>=n(k))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',nextStep(c.fields[k],n(k),1)<=n(k))}</div>
- const transport=(k:string)=>(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
+ const pick=(k:string,icon?:string)=><label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={known(k)?str(k):''} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{!known(k)&&<option value="" disabled>Unknown</option>}{c.fields[k].options?.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
+ const stepper=(k:string,child:ReactNode)=>!known(k)?<div className="spread stepper">{child}</div>:<div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',nextStep(c.fields[k],n(k),-1)>=n(k))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',nextStep(c.fields[k],n(k),1)<=n(k))}</div>
+ const transport=(k:string)=>known(k)&&(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
  const art=(key:string,icon:string)=>artwork&&Object.hasOwn(artwork,key)?<img alt="" src={artwork[key]}/>:<span className="art"><Icon name={icon} size={24}/></span>
- const toggleState=s.on?'On':'Off'
+ const toggleState=c.fields.on?is('on','On','Off'):'On'
  let main:ReactNode,glance:ReactNode,extra:ReactNode,top:ReactNode,icon=c.icon
  const list=(rows:ReactNode[])=> <div className="rows">{rows.map((r,i)=><div className="row" key={i}>{r}</div>)}</div>
  const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=><button type="button" key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}><i style={{background:v?(isSwitch?(v>=1000?'var(--relay-green)':'var(--relay-gold)'):(v>=90?'var(--relay-green)':'var(--relay-gold)')):'var(--relay-faint)'}}/>{i+1}</button>)}</div>
  if(c.render)({glance,main,top,extra}=c.render({spec:c,size,state:s,set}))
  else switch(id){
  case 'thermostat': {
-   glance=metric(n('target')+'°',str('mode'))
+   glance=metric(say(n('target'),'°'),known('mode')?str('mode'):'Mode Unknown')
    top=pick('mode',modes[str('mode')])
-   main=stepper('target',compact?metric(n('target')+'°'):<Dial onSet={value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'} min={c.fields.target.min} max={c.fields.target.max} step={c.fields.target.step} unit={c.fields.target.unit}/>)
-   extra=<div className="spread details"><small>Indoor {s.current}{c.fields.current.unit}</small><div className="row"><small>Fan</small>{pick('fan','fan')}</div></div>
+   main=stepper('target',compact?metric(say(n('target'),'°')):<Dial onSet={value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'} min={c.fields.target.min} max={c.fields.target.max} step={c.fields.target.step} unit={c.fields.target.unit}/>)
+   extra=<div className="spread details"><small>Indoor {say(s.current,c.fields.current.unit)}</small><div className="row"><small>Fan</small>{pick('fan','fan')}</div></div>
    break
  }
  case 'light':{
+   const level=!s.on?toggleState:known('brightness')?n('brightness')+'%':'On'
    top=sw()
-   glance=metric(s.on?n('brightness')+'%':'Off')
-   main=<div className={'lightBody '+(!s.on?'dimmed':'')}>
-    {full&&metric(s.on?n('brightness')+'%':'Off','Brightness')}
+   glance=metric(level)
+   main=<div className={'lightBody '+(s.on===false?'dimmed':'')}>
+    {full&&metric(level,known('brightness')?'Brightness':'Brightness Unknown')}
     <div className="row lightbar"><Icon name="sun" size={17}/>{slide('brightness','bright')}<Icon name="sun" size={24}/></div>
-    {compact?<small>{s.on?n('brightness')+'% brightness':'Off'}</small>:<div className="spread swatches">{palette.map((v,i)=><button type="button" key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label="Custom color" value={str('color')} onChange={e=>set('color',e.target.value)}/></label></div>}
+    {compact?<small>{s.on?tell('brightness','Brightness',n('brightness')+'% brightness'):toggleState}</small>:<div className="spread swatches">{palette.map((v,i)=><button type="button" key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label="Custom color" value={known('color')?str('color'):'#000000'} onChange={e=>set('color',e.target.value)}/></label></div>}
    </div>
-   extra=detail('Selected color',str('color').toUpperCase())
+   extra=detail('Selected color',known('color')?str('color').toUpperCase():'Unknown')
    break
  }
  case 'power':case 'traffic':case 'latency':case 'thermal':{
@@ -68,183 +77,186 @@ export function HubCard({spec:c,size,state:s,send,wire,inspect,pinGuarded,artwor
    top=!small&&<label className="pick period"><select aria-label="Chart period" value={range} onChange={e=>setRange(+e.target.value)}>{[24,12,4].map(v=><option key={v} value={v}>{v}h</option>)}</select><Icon name="chevron" size={14}/></label>
    glance=metric(end(v),unit)
    main=<><div className="row hero">{traffic?<div className="row duplex"><Icon name="arrowDown" size={18}/>{metric(end(v))}<Icon name="arrowUp" size={18}/>{metric(end(up!),unit)}</div>:glance}
-   {full&&id==='power'&&<span className={'trend '+(n('change')>0?'warn':'')} title="Change vs. previous 24 hours"><Icon name={n('change')>0?'arrowUp':'arrowDown'} size={15}/>{Math.abs(n('change'))}%</span>}
-   {full&&id==='thermal'&&<small className={end(v)>=n('limit')?'warn':''}>Limit {s.limit}°</small>}</div>
+   {full&&id==='power'&&!known('change')&&<small>Change Unknown</small>}
+   {full&&id==='power'&&known('change')&&<span className={'trend '+(n('change')>0?'warn':'')} title="Change vs. previous 24 hours"><Icon name={n('change')>0?'arrowUp':'arrowDown'} size={15}/>{Math.abs(n('change'))}%</span>}
+   {full&&id==='thermal'&&<small className={end(v)>=n('limit')?'warn':''}>Limit {say(s.limit,'°')}</small>}</div>
    <Line values={v} second={up} range={range} unit={unit} compact={compact}/></>
    const slice=v.slice(-Math.max(3,Math.ceil(v.length*range/24)))
-   extra=id==='latency'?detail('Jitter '+s.jitter+' ms','Loss '+s.loss+'%'):detail('Peak '+Math.max(...slice)+' '+unit,traffic?'Peak up '+Math.max(...up!.slice(-slice.length))+' Mbps':id==='thermal'?'Min '+Math.min(...slice)+' °C':'Mean '+avg(slice)+' kW')
+   extra=id==='latency'?detail('Jitter '+say(s.jitter,' ms'),'Loss '+say(s.loss,'%')):detail('Peak '+say(Math.max(...slice),' '+unit),traffic?'Peak up '+say(Math.max(...up!.slice(-slice.length)),' Mbps'):id==='thermal'?'Min '+say(Math.min(...slice),' °C'):'Mean '+say(avg(slice),' kW'))
    break
  }
  case 'camera':{
-   const picture=artwork?.[str('frame')]??(str('frame').startsWith('/')?str('frame'):undefined)
-   glance=<small>{s.privacy?'Private':'Camera on'}</small>
+   const open=s.privacy===false // Unknown privacy hides the picture too.
+   const picture=known('frame')?artwork?.[str('frame')]??(str('frame').startsWith('/')?str('frame'):undefined):undefined
+   glance=<small>{tell('privacy','Privacy',s.privacy?'Private':'Camera on')}</small>
    top=sw('privacy')
-   main=<div className={'feed '+(s.privacy?'shut':'')}>
-    {!s.privacy&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">No picture</span>)}
-    {!s.privacy&&wire&&<span className="placeholder">Camera frame</span>}
-    {s.privacy?<span className="row"><Icon name="lock"/>Privacy on</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
-    <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
-   extra=detail(str('resolution'),s.motion?'Motion detected':'No motion')
+   main=<div className={'feed '+(open?'':'shut')}>
+    {open&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">{known('frame')?'No picture':'Picture Unknown'}</span>)}
+    {open&&wire&&<span className="placeholder">Camera frame</span>}
+    {!open?<span className="row"><Icon name="lock"/>{tell('privacy','Privacy','Privacy on')}</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
+    <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{known('privacy')&&btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
+   extra=detail(str('resolution'),tell('motion','Motion',s.motion?'Motion detected':'No motion'))
    break
  }
  case 'storage':{
    const parts=[n('media'),n('backups'),n('other')],used=round(sum(parts)),total=n('capacity'),p=round(used/total*100)
    const colors=[c.accent,'#64b5fa','#f7bb69','var(--relay-track)']
-   glance=metric(used,'/ '+total+' TB')
-   top=!small&&<small>{Math.round(p)}% used</small>
-   main=<>{glance}<div className="allocation" aria-label={p+'% used'}>{parts.map((v,i)=><i key={i} style={{width:v/total*100+'%',background:colors[i]}}/>)}</div>
-   {full&&<div className="legend">{[...parts,round(total-used)].map((v,i)=><div key={i} className="row"><i style={{background:colors[i]}}/><small>{['Media','Backups','Other','Free'][i]}</small><span>{v} TB</span></div>)}</div>}</>
-   extra=detail(round(total-used)+' TB available',p+'% utilized')
+   glance=<div className="metric"><strong>{say(used)}</strong>{!(missing(used)&&missing(total))&&<span>/ {say(total,' TB')}</span>}</div>
+   top=!small&&<small>{missing(p)?'Usage Unknown':Math.round(p)+'% used'}</small>
+   main=<>{glance}{missing(p)?<Blank name="Used space" kind="allocation"/>:<div className="allocation" aria-label={p+'% used'}>{parts.map((v,i)=><i key={i} style={{width:v/total*100+'%',background:colors[i]}}/>)}</div>}
+   {full&&<div className="legend">{[...parts,round(total-used)].map((v,i)=><div key={i} className="row"><i style={{background:colors[i]}}/><small>{['Media','Backups','Other','Free'][i]}</small><span>{say(v,' TB')}</span></div>)}</div>}</>
+   extra=detail(missing(total-used)?'Free space Unknown':round(total-used)+' TB available',missing(p)?'Usage Unknown':p+'% utilized')
    break
  }
  case 'player':{
    const tracks=c.fields.track.options??[],at=tracks.indexOf(str('track')),change=(by:number)=>()=>{if(tracks.length>1)set('track',tracks[(at+by+tracks.length)%tracks.length])}
-   glance=<strong>{s.track}</strong>
-   top=small?transport('playing'):<div className="row speaker"><Icon name="volume" size={15}/>{s.zone}</div>
-   main=<><div className="row album">{art(str('track'),'music')}<div><strong>{s.track}</strong><small>{c.fields.track.labels?.[at]}</small></div>
+   glance=<strong>{str('track')}</strong>
+   top=small?transport('playing'):<div className="row speaker"><Icon name="volume" size={15}/>{str('zone')}</div>
+   main=<><div className="row album">{art(str('track'),'music')}<div><strong>{str('track')}</strong><small>{c.fields.track.labels?.[at]}{!known('playing')&&' Playback Unknown'}</small></div>
    {compact&&transport('playing')}</div>
-   {full&&<><div className="row seek"><small>{minutes(n('elapsed'))}</small>{slide('elapsed','thin')}<small>{minutes(c.fields.elapsed.max!)}</small></div>
-   <div className="row playback">{btn('prev','Previous track',change(-1))}{transport('playing')}{btn('next','Next track',change(1))}</div></>}</>
-   extra=<div className="row details"><Icon name="volume" size={18}/>{slide('volume')}<small>{s.volume}%</small></div>
+   {full&&<><div className="row seek"><small>{known('elapsed')?minutes(n('elapsed')):'Unknown'}</small>{slide('elapsed','thin')}<small>{minutes(c.fields.elapsed.max!)}</small></div>
+   <div className="row playback">{btn('prev','Previous track',change(-1),'',!known('track'))}{transport('playing')}{btn('next','Next track',change(1),'',!known('track'))}</div></>}</>
+   extra=<div className="row details"><Icon name="volume" size={18}/>{slide('volume')}<small>{say(s.volume,'%')}</small></div>
    break
  }
  case 'request':{
-   glance=<strong>{s.decision}</strong>
+   glance=<strong>{str('decision')}</strong>
    top=!small&&<Pill text={str('decision')}/>
-   main=<>{full&&<div className="row album">{art(str('item'),'inbox')}<div><strong>{s.item}</strong><small>Requested by {s.by}</small></div></div>}
-    {compact&&<strong>{s.item}</strong>}
-    {s.decision==='Pending'?<div className="row decisions"><button type="button" className="btn" aria-label={'Deny, '+s.item} onClick={()=>set('decision','Denied')}><Icon name="close" size={17}/>Deny</button><button type="button" className="btn good" aria-label={'Approve, '+s.item} onClick={()=>set('decision','Approved')}><Icon name="check" size={17}/>Approve</button></div>:<small>Request {str('decision').toLowerCase()}</small>}</>
+   main=<>{full&&<div className="row album">{art(str('item'),'inbox')}<div><strong>{str('item')}</strong><small>Requested by {str('by')}</small></div></div>}
+    {compact&&<strong>{str('item')}</strong>}
+    {s.decision==='Pending'?<div className="row decisions"><button type="button" className="btn" aria-label={'Deny, '+str('item')} onClick={()=>set('decision','Denied')}><Icon name="close" size={17}/>Deny</button><button type="button" className="btn good" aria-label={'Approve, '+str('item')} onClick={()=>set('decision','Approved')}><Icon name="check" size={17}/>Approve</button></div>:<small>{tell('decision','Decision','Request '+str('decision').toLowerCase())}</small>}</>
    extra=detail(str('ref'),str('format'))
    break
  }
  case 'download':case 'backup':{
-   const backup=id==='backup',done=n('progress')===100,status=done?'Complete':s.running?'Running':'Paused'
+   const backup=id==='backup',done=n('progress')===100,status=done?'Complete':known('progress')?is('running','Running','Paused'):is('running','Running','Not running')
    const sec=(100-n('progress'))/100*n('total')*1000/n('rate')
-   glance=metric(s.progress,'%')
+   glance=metric(n('progress'),'%')
    top=done?btn('refresh','Run again',()=>set('running',true),'round'):transport('running')
-   main=<>{full&&<strong className="truncate">{s[backup?'destination':'file']}</strong>}<div className="spread">{glance}<small>{s.running&&!backup?s.rate+' MB/s':status}</small></div><Meter value={n('progress')}/>
-    {full&&<small>{backup?'Backup · '+s.scope:done?'Ready':s.running?Math.floor(sec/60)+' min '+Math.floor(sec%60)+' sec left':'Transfer paused'}</small>}</>
-   extra=backup?detail(str('schedule'),str('destination')):detail(round(n('total')*n('progress')/100)+' GB received',s.total+' GB total')
+   main=<>{full&&<strong className="truncate">{str(backup?'destination':'file')}</strong>}<div className="spread">{glance}<small>{s.running&&!backup?tell('rate','Rate',s.rate+' MB/s'):status}</small></div><Meter value={n('progress')}/>
+    {full&&<small>{backup?'Backup · '+str('scope'):done?'Ready':s.running?(missing(sec)?'Time left Unknown':Math.floor(sec/60)+' min '+Math.floor(sec%60)+' sec left'):known('running')?'Transfer paused':'Transfer Unknown'}</small>}</>
+   extra=backup?detail(str('schedule'),str('destination')):detail(missing(n('total')*n('progress'))?'Received Unknown':round(n('total')*n('progress')/100)+' GB received',tell('total','Size',s.total+' GB total'))
    break
  }
  case 'alarm':case 'lock':{
-   const lock=id==='lock',mode=lock?(s.locked?'Locked':'Unlocked'):s.mode==='Disarmed'?'Disarmed':'Armed · '+s.mode
-   icon=lock&&!s.locked?'unlock':icon
+   const lock=id==='lock',mode=lock?is('locked','Locked','Unlocked'):!known('mode')?'Unknown':s.mode==='Disarmed'?'Disarmed':'Armed · '+s.mode
+   icon=lock&&s.locked===false?'unlock':icon
    glance=metric(mode)
-   main=confirm?<><strong>{lock?(confirm.locked?'Lock door?':'Unlock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button type="button" className="btn" onClick={()=>ask(null)}>Cancel</button><button type="button" className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?s.battery+'% battery':s.zones+' zones monitored'}</small>}{lock?<button type="button" className="btn" aria-label={(s.locked?'Unlock':'Lock')+' door, '+c.label} onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
-   extra=detail(s.area,lock?s.battery+'% battery':s.zones+' zones')
+   main=confirm?<><strong>{lock?(confirm.locked?'Lock door?':'Unlock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button type="button" className="btn" onClick={()=>ask(null)}>Cancel</button><button type="button" className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?tell('battery','Battery',s.battery+'% battery'):tell('zones','Zones',s.zones+' zones monitored')}</small>}{lock?known('locked')&&<button type="button" className="btn" aria-label={(s.locked?'Unlock':'Lock')+' door, '+c.label} onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
+   extra=detail(str('area'),lock?tell('battery','Battery',s.battery+'% battery'):tell('zones','Zones',s.zones+' zones'))
    break
  }
  case 'cpu':case 'solar':{
    const solar=id==='solar',v=arr(solar?'hourly':'cores')
-   glance=metric(solar?round(sum(v)):avg(v),solar?'kWh':'%')
-   top=!small&&<small>{solar?'Today':v.length+' cores'}</small>
+   glance=metric(solar?(v.length?round(sum(v)):NaN):avg(v),solar?'kWh':'%')
+   top=!small&&<small>{solar?'Today':v.length?v.length+' cores':'Cores Unknown'}</small>
    main=<>{glance}<Bars values={v} solar={solar} compact={compact}/></>
-   extra=solar?detail('Peak '+Math.max(...v)+' kWh',s.panels+' panels'):detail(s.clock+' GHz',s.temp+'°C')
+   extra=solar?detail('Peak '+say(Math.max(...v),' kWh'),tell('panels','Panels',s.panels+' panels')):detail('Clock '+say(s.clock,' GHz'),'Temp '+say(s.temp,'°C'))
    break
  }
  case 'switch':case 'raid':{
    const swt=id==='switch',v=arr(swt?'ports':'health'),at=Math.min(slot,v.length-1)
-   const text=swt?v.filter(Boolean).length+' / '+v.length+' active':Math.min(...v)>=90?'Healthy':'Check drives'
+   const text=!v.length?'Unknown':swt?v.filter(Boolean).length+' / '+v.length+' active':Math.min(...v)>=90?'Healthy':'Check drives'
    glance=<strong>{text}</strong>
    top=!small&&<small>{text}</small>
-   main=<>{ports(v,swt)}<div className="spread"><strong>{swt?'Port':'Bay'} {at+1}</strong><small>{swt?(v[at]?v[at]+' Mbps':'No link'):v[at]+'% health · '+arr('temps')[at]+'°C'}</small></div></>
-   extra=swt?detail(s.model,s.watts+' W PoE'):detail(s.raid,s.capacity)
+   main=!v.length?<>{metric('Unknown')}<Blank name={swt?'Ports':'Bays'} kind="meter"/></>:<>{ports(v,swt)}<div className="spread"><strong>{swt?'Port':'Bay'} {at+1}</strong><small>{swt?(v[at]?v[at]+' Mbps':'No link'):v[at]+'% health · '+say(arr('temps')[at],'°C')}</small></div></>
+   extra=swt?detail(str('model'),tell('watts','PoE',s.watts+' W PoE')):detail(v.length&&!known('temps')?str('raid')+' · Temperatures Unknown':str('raid'),str('capacity'))
    break
  }
 
  case 'fan':case 'source':case 'tabs':{
    const fan=id==='fan',tv=id==='source',key=fan?'speed':tv?'source':'mode'
    const off=s.on===false
-   if(!('mode' in s))top=sw()
-   glance=metric(off?'Off':str(key))
-   main=<>{glance}{full&&<small>{fan?(off?'Standby':s.direction+' rotation'):tv?(off?'Standby':'Connected to '+s.audio):s.mode==='Home'?'Comfort settings active':s.mode==='Away'?'Lights off, economy temperature':'Night lights and quiet hours'}</small>}
+   if(c.fields.on)top=sw()
+   glance=metric(toggleState==='On'?str(key):toggleState)
+   main=<>{glance}{full&&<small>{fan?(off?'Standby':tell('direction','Rotation',s.direction+' rotation')):tv?(off?'Standby':tell('audio','Audio','Connected to '+s.audio)):!known('mode')?'Policy Unknown':s.mode==='Home'?'Comfort settings active':s.mode==='Away'?'Lights off, economy temperature':'Night lights and quiet hours'}</small>}
    <fieldset disabled={off}>{seg(key)}</fieldset></>
-   extra=fan?<div className="spread details"><small>Direction</small>{pick('direction')}</div>:tv?detail(s.resolution,s.audio):detail(s.area,s.origin)
+   extra=fan?<div className="spread details"><small>Direction</small>{pick('direction')}</div>:tv?detail(str('resolution'),str('audio')):detail(str('area'),str('origin'))
    break
  }
  case 'humidity':case 'air':{
    const air=id==='air',v=n('value'),p=air?Math.min(100,v/1.5):v
-   const status=air?quality(v):v<n('low')?'Low':v>n('high')?'High':'In range'
+   const status=air?(known('value')?quality(v):'Unknown'):missing(v+n('low')+n('high'))?'Unknown':v<n('low')?'Low':v>n('high')?'High':'In range'
    top=!small&&<Pill text={status}/>
    glance=metric(v,air?'AQI':'%')
-   main=<>{glance}<div className="band" style={{background:air?'linear-gradient(to right,var(--relay-green) 33%,var(--relay-gold) 33% 66%,var(--relay-red) 66%)':'linear-gradient(to right,var(--relay-track) '+s.low+'%,var(--relay-green) '+s.low+'% '+s.high+'%,var(--relay-track) '+s.high+'%)'}}><i style={{left:p+'%'}}/></div>
-    {full&&<div className="spread"><small>{air?'Good':'0%'}</small><small>{air?'Moderate':s.low+'–'+s.high+'% target'}</small><small>{air?'High':'100%'}</small></div>}</>
-   extra=air?detail('PM2.5 · '+s.dust+' µg/m³','CO₂ · '+s.co2+' ppm'):detail(s.sensor,s.temp+'°F')
+   main=<>{glance}{!air&&missing(n('low')+n('high'))?<Blank name="Target range" kind="band"/>:<div className="band" style={{background:air?'linear-gradient(to right,var(--relay-green) 33%,var(--relay-gold) 33% 66%,var(--relay-red) 66%)':'linear-gradient(to right,var(--relay-track) '+s.low+'%,var(--relay-green) '+s.low+'% '+s.high+'%,var(--relay-track) '+s.high+'%)'}}>{!missing(p)&&<i style={{left:p+'%'}}/>}</div>}
+    {full&&<div className="spread"><small>{air?'Good':'0%'}</small><small>{air?'Moderate':known('low')||known('high')?str('low')+'–'+say(s.high,'% target'):'Target Unknown'}</small><small>{air?'High':'100%'}</small></div>}</>
+   extra=air?detail('PM2.5 · '+say(s.dust,' µg/m³'),'CO₂ · '+say(s.co2,' ppm')):detail(str('sensor'),say(s.temp,'°F'))
    break
  }
  case 'warmth':case 'slider':case 'volume':{
    const warm=id==='warmth',vol=id==='volume',k=vol?'volume':'value'
    if(warm)top=sw()
-   if(vol)top=btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
-   glance=metric(s.muted?'Muted':s.on===false?'Off':str(k)+(warm?' K':'%'))
+   if(vol)top=!known('muted')?!small&&<small>Mute Unknown</small>:btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
+   glance=metric(s.muted?'Muted':toggleState==='On'?say(s[k],warm?' K':'%'):toggleState)
    main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?<div className="segment">{['Closed','Half','Open'].map((v,i)=><button type="button" key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
-   extra=warm?detail(s.room,toggleState):vol?detail(s.source,s.group):detail(s.location,s.kind)
+   extra=warm?detail(str('room'),toggleState):vol?detail(str('source'),str('group')):detail(str('location'),str('kind'))
    break
  }
  case 'scenes':{
-   glance=metric(s.scene)
+   glance=metric(str('scene'))
+   if(full&&!known('scene'))top=<small>Scene Unknown</small>
    main=compact?pick('scene'):<div className="tiles">{c.fields.scene.options?.map((v,i)=><button type="button" className="btn" aria-pressed={v===s.scene} onClick={()=>set('scene',v)} key={v}><Icon name={['sun','bulb','tv','moon'][i]}/>{v}</button>)}</div>
-   extra=detail(s.area,s.count+' lights')
+   extra=detail(str('area'),tell('count','Lights',s.count+' lights'))
    break
  }
  case 'battery':{
-   glance=metric(s.level,'%')
-   main=<>{glance}<div className="cells">{Array.from({length:10},(_,i)=><i key={i} style={{background:'linear-gradient(to right, var(--relay-accent) '+(n('level')-10*i)*10+'%, var(--relay-track) 0)'}}/>)}</div>{full&&<small>{s.status}{s.status!=='Idle'&&' · '+s.rate+' kW'}</small>}</>
-   extra=detail(round(n('capacity')*n('level')/100)+' kWh left',s.capacity+' kWh total')
+   glance=metric(n('level'),'%')
+   main=<>{glance}{!known('level')?<Blank name="Charge" kind="meter"/>:<div className="cells">{Array.from({length:10},(_,i)=><i key={i} style={{background:'linear-gradient(to right, var(--relay-accent) '+(n('level')-10*i)*10+'%, var(--relay-track) 0)'}}/>)}</div>}{full&&<small>{tell('status','Direction',str('status'))}{s.status!=='Idle'&&' · '+tell('rate','Rate',s.rate+' kW')}</small>}</>
+   extra=detail(missing(n('capacity')*n('level'))?'Energy left Unknown':round(n('capacity')*n('level')/100)+' kWh left',tell('capacity','Capacity',s.capacity+' kWh total'))
    break
  }
  case 'outlet':case 'toggle':case 'wifi':{
    const plug=id==='outlet',wifi=id==='wifi'
    top=sw()
-   glance=metric(plug?(s.on?s.load:0):toggleState,plug?'W':'')
-   main=<>{glance}<small>{plug?s.today+' kWh today':wifi?s.ssid:s.channel}</small>
-    {full&&<div className="row"><Icon name={c.icon} size={17}/>{plug?toggleState:wifi?(s.on?s.clients:0)+' clients':s.type}</div>}</>
-   extra=plug?detail(s.area,s.rating):wifi?detail(s.band,s.isolated?'Isolated':'Shared'):detail(s.location,s.channel)
+   glance=metric(plug?(s.on===false?0:s.on?n('load'):NaN):toggleState,plug?'W':'')
+   main=<>{glance}<small>{plug?tell('today','Today',s.today+' kWh today'):str(wifi?'ssid':'channel')}</small>
+    {full&&<div className="row"><Icon name={c.icon} size={17}/>{plug?toggleState:wifi?(s.on===false?'0 clients':tell(known('on')?'clients':'on','Clients',s.clients+' clients')):str('type')}</div>}</>
+   extra=plug?detail(str('area'),str('rating')):wifi?detail(str('band'),tell('isolated','Isolation',s.isolated?'Isolated':'Shared')):detail(str('location'),str('channel'))
    break
  }
  case 'volumes':{
    glance=metric(Math.max(...arr('usage')),'% peak')
-   main=<div className="volumeRows">{arr('usage').map((v,i)=><div className="row" key={i}><small>{c.fields.usage.labels?.[i]??'Volume '+(i+1)}</small><Meter value={v}/><span>{v}%</span></div>)}</div>
-   extra=detail(s.pool,s.parity)
+   main=!known('usage')?<>{glance}<Blank name="Usage" kind="meter"/></>:<div className="volumeRows">{arr('usage').map((v,i)=><div className="row" key={i}><small>{c.fields.usage.labels?.[i]??'Volume '+(i+1)}</small><Meter value={v}/><span>{v}%</span></div>)}</div>
+   extra=detail(str('pool'),str('parity'))
    break
  }
  case 'router':case 'contact':{
    const router=id==='router'
-   glance=metric(router?(s.online?'Online':'Offline'):(s.open?'Open':'Closed'))
-   main=<>{glance}<small>{router?s.clients+' connected devices':'For '+s.duration}</small>{full&&<div className="spread"><span>{router?s.ip:'Last change'}</span><small>{router?s.uptime:s.since}</small></div>}</>
-   extra=router?detail(s.isp,'v'+s.firmware):detail(s.signal+' dBm',s.battery+'% battery')
+   glance=metric(router?is('online','Online','Offline'):is('open','Open','Closed'))
+   main=<>{glance}<small>{router?tell('clients','Connected devices',s.clients+' connected devices'):tell('duration','Duration','For '+s.duration)}</small>{full&&<div className="spread"><span>{router?tell('ip','Address',str('ip')):'Last change'}</span><small>{router?tell('uptime','Uptime',str('uptime')):str('since')}</small></div>}</>
+   extra=router?detail(tell('isp','Provider',str('isp')),tell('firmware','Version','v'+s.firmware)):detail(tell('signal','Signal',s.signal+' dBm'),tell('battery','Battery',s.battery+'% battery'))
    break
  }
  case 'motion':{
-   glance=metric(s.detected?'Motion':'Clear')
-   main=<>{glance}<div className={'cells'+(arr('events').length>16?' many':'')}>{grouped(arr('events')).map((v,i)=><i key={i} style={{background:'var(--relay-accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>{full&&<small>Last movement · {s.last}</small>}</>
-   extra=detail('Last hour · 5 min each',s.battery+'% battery')
+   glance=metric(is('detected','Motion','Clear'))
+   main=<>{glance}{!known('events')?<Blank name="Detections" kind="meter"/>:<div className={'cells'+(arr('events').length>16?' many':'')}>{grouped(arr('events')).map((v,i)=><i key={i} style={{background:'var(--relay-accent)',opacity:Math.min(1,.1+v*.17)}} title={v+' events'}/>)}</div>}{full&&<small>Last movement · {str('last')}</small>}</>
+   extra=detail(tell('events','Last hour','Last hour · 5 min each'),tell('battery','Battery',s.battery+'% battery'))
    break
  }
  case 'queue':case 'logs':case 'task':case 'health':{
    const queue=id==='queue',task=id==='task',health=id==='health'
    if(queue)top=transport('running')
    const keys=task?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):health?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):['first','second','third']
-   const count=keys.filter(k=>s[k]).length
-   glance=task||health?metric(count+'/'+keys.length,task?'done':'online'):<strong className="truncate">{queue?(s.running?'Running':'Paused'):s.first}</strong>
-   if((task||health)&&!small)top=<small>{count} / {keys.length} {task?'done':'online'}</small>
-   main=compact&&task?<>{glance}<Meter value={count/keys.length*100}/></>:list(keys.map((k,i)=>task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{c.fields[k].labels?.[0]??c.fields[k].help}</span><small className={s[k]?'ok':'warn'}>{s[k]?'Online':'Offline'}</small></>:<><Icon name={queue?(i?'clock':s.running?'play':'pause'):['check','refresh','wifi'][i]} size={16}/><span className="truncate">{s[k]}</span></>))
-   extra=queue?detail((s.running?s.workers:0)+' workers',s.rate+' jobs/h'):task?detail(s.owner,'Due '+s.due):health?detail(s.host,'Every '+s.period+'s'):detail(s.source,s.retention)
+   const count=keys.every(known)?keys.filter(k=>s[k]).length:NaN // One unknown row makes the total unknown.
+   glance=task||health?metric(say(count,'/'+keys.length),task?'done':'online'):<strong className="truncate">{queue?is('running','Running','Paused'):str('first')}</strong>
+   if((task||health)&&!small)top=<small>{say(count,' / '+keys.length+' '+(task?'done':'online'))}</small>
+   main=compact&&task?<>{glance}<Meter value={count/keys.length*100}/></>:list(keys.map((k,i)=>task&&!known(k)?<><span className="truncate">{c.fields[k].help}</span><small>Unknown</small></>:task?<label className="row"><input type="checkbox" checked={!!s[k]} onChange={()=>set(k,!s[k])}/>{c.fields[k].help}</label>:health?<><span>{c.fields[k].labels?.[0]??c.fields[k].help}</span><small className={is(k,'ok','warn')}>{is(k,'Online','Offline')}</small></>:<><Icon name={queue?(i||!known('running')?'clock':s.running?'play':'pause'):['check','refresh','wifi'][i]} size={16}/><span className="truncate">{str(k)}</span></>))
+   extra=queue?detail(s.running===false?'0 workers':tell(known('running')?'workers':'running','Workers',s.workers+' workers'),tell('rate','Rate',s.rate+' jobs/h')):task?detail(str('owner'),'Due '+str('due')):health?detail(str('host'),tell('period','Interval','Every '+s.period+'s')):detail(str('source'),str('retention'))
    break
  }
  case 'counter':case 'number':{
    const counter=id==='counter'
-   glance=metric(s.value,counter?'guests':c.fields.value.unit)
+   glance=metric(n('value'),counter?'guests':c.fields.value.unit)
    main=counter?<>{stepper('value',glance)}{full&&<button type="button" className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
-   extra=detail(s.area,counter?'Max '+c.fields.value.max:s.frequency)
+   extra=detail(str('area'),counter?'Max '+c.fields.value.max:str('frequency'))
    break
  }
  case 'memory':{
    const p=Math.round(n('used')/n('total')*100)
    glance=metric(p,'%')
-   main=<div className="row memory"><div className="donut" style={css({'--relay-pct':p+'%'})}><strong>{p}%</strong></div><div><strong>{s.used} GB used</strong><small>{round(n('total')-n('used'))} GB free</small></div></div>
-   extra=detail(s.total+' GB total',s.swap+' GB swap')
+   main=<div className="row memory">{missing(p)?<Blank name="Memory used" kind="donut"/>:<div className="donut" style={css({'--relay-pct':p+'%'})}><strong>{p}%</strong></div>}<div><strong>{tell('used','Used',s.used+' GB used')}</strong><small>{missing(p)?'Free Unknown':round(n('total')-n('used'))+' GB free'}</small></div></div>
+   extra=detail(tell('total','Total',s.total+' GB total'),tell('swap','Swap',s.swap+' GB swap'))
    break
  }
  }

@@ -20,3 +20,8 @@
 .card .cells.many{gap:1px}
 .card .bars.many{gap:1px;margin-bottom:4px}
 .card .bars.many i{min-width:0;border-radius:2px 2px 0 0}
+/* A chart or level nobody read: an open outline, not an empty or zero one. */
+.card .blank{background:none;border:1px dashed var(--relay-faint);border-radius:8px}
+.card .donut.blank{border-radius:50%;border-width:2px}
+.card .donut.blank:before{display:none}
+.card .graph.blank,.card .bars.blank{margin-bottom:0}
