@@ -3,6 +3,7 @@ import type { GatewayAccess } from './GatewayAccess'
 import { HubCard, type CardProps } from './Card'
 import { layoutOf, protectsView, reduce, settles, validate, type Size, type Spec } from './catalog'
 import { requestId } from './request-id'
+import { assertSecurePage } from './secure-page'
 import { TransportError, type Snapshot, type State, type Transport } from './transport'
 
 export type ConnectedCardProps = {
@@ -46,6 +47,8 @@ function connect(source: Source, render: (view: View) => void) {
   let preview: State | undefined
   let saving = false
   let pending: AbortController | undefined
+  // A card that draws itself must first say that it can handle a field that is not there.
+  const gaps = { partial: !spec.render || !!spec.partialState }
   const gated = secure && protectsView(spec)
   const doc = typeof document === 'undefined' ? undefined : document
   let opening: AbortController | undefined
@@ -75,6 +78,7 @@ function connect(source: Source, render: (view: View) => void) {
 
   async function unlock() {
     if (!access?.openView || signal.aborted || doc?.hidden || current || opening) return
+    try { assertSecurePage() } catch (error) { return fail(error) }
     const attempt = new AbortController()
     opening = attempt
     display()
@@ -131,7 +135,7 @@ function connect(source: Source, render: (view: View) => void) {
         if (snapshot !== current) return fail(new TransportError(409, 'Stale view'))
         try {
           // The catalog reducer checks the allowed action, arguments and resulting state.
-          const next = reduce(spec, snapshot.state, action, args)
+          const next = reduce(spec, snapshot.state, action, args, gaps)
           clearTimeout(timer)
           // A newer movement replaces the value that was not sent yet.
           if (settles(spec, action)) {
@@ -149,7 +153,7 @@ function connect(source: Source, render: (view: View) => void) {
   function receive(snap: Snapshot) {
     if (signal.aborted || (current && snap.revision <= current.revision)) return
     try {
-      validate(spec, snap.state, { partial: true }) // A field the device did not report shows as Unknown.
+      validate(spec, snap.state, gaps) // A field the device did not report shows as Unknown.
       // A newer authoritative revision supersedes a pending secure prompt.
       // An acknowledgment can arrive over the subscription before the HTTP reply.
       if (pending) {
@@ -170,6 +174,7 @@ function connect(source: Source, render: (view: View) => void) {
     if (gated && (doc?.hidden || Date.now() >= until)) return hide()
     if (base !== current) return fail(new TransportError(409, 'Draft superseded'))
     if (secure && !access) return fail(new Error('Protected writes require a gateway.'))
+    if (secure) try { assertSecurePage() } catch (error) { return fail(error) }
     const request = secure ? new AbortController() : undefined
     pending = request
     saving = true
@@ -268,7 +273,7 @@ export function ConnectedCard({ transport, entityId, spec, size, wire, inspect, 
       <HubCard readOnly={readOnly} pinGuarded={secure} key={resetOnUpdate ? snapshot.revision : spec.id}
         spec={spec} size={size} state={preview ?? snapshot.state}
         send={(action, args) => { remember(); send(action, args) }} wire={wire} artwork={artwork}
-        paused={saving || !!error || ungated} fill={fill} details={gate ? undefined : details} inspect={gate ? undefined : inspect}
+        paused={saving || !!error || ungated} fill={fill} details={details} inspect={gate ? undefined : inspect}
         reading={reading && error ? { ...reading, status: 'unknown' } : reading} />
     </div>}
     {gate && <div className="spread">

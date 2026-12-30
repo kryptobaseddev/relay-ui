@@ -23,6 +23,7 @@
  .card .range::-webkit-slider-thumb{width:28px;height:28px}
  .card .range::-moz-range-thumb{width:28px;height:28px}
  .card .swatches{gap:0;padding:0;margin-inline:-3px}
+ [aria-busy]>:is(.spread,[role=alert])>.btn{min-height:44px} /* Hide now and Reconnect, under the card. */
  .rainbow{overflow:visible}
  .rainbow input{inset:calc(50% - 22px);width:44px;height:44px}
 }
@@ -46,6 +47,8 @@
 .card.readonly:hover{border-color:var(--relay-border)}
 .card.readonly:hover .token{transform:none}
 .card.readonly .ports>*{background:none;border-color:var(--relay-line)}
+.card.readonly .ports>*{gap:3px}
+.card.readonly .ports small{font-size:.68rem;line-height:1.1;letter-spacing:-.02em}
 .card .dial:only-child{max-width:none}
 .card .shade i{width:20px;height:20px;border-radius:50%;border:1px solid #8882}
 .card .shade span{margin-left:auto;font-variant-numeric:tabular-nums}

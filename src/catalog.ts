@@ -37,6 +37,8 @@ export type Spec = {
   render?:(context:CardContext)=>CardParts
   /** While secured, hide readings until a PIN opens the view. On by default for cameras, sensors and cards you draw yourself. */
   protectView?:boolean
+  /** For a card with its own `render` in ConnectedCard: it can handle a state with missing fields. Built-in layouts always can. */
+  partialState?:boolean
 }
 /** The built-in layout a card uses. */
 export const layoutOf=(c:Spec)=>c.layout??c.id
@@ -287,15 +289,31 @@ export function validate(c:Spec,s:State,{partial=false}:{partial?:boolean}={}){
  if(['backup','download'].includes(kind)&&s.progress===100&&s.running)bad('finished job')
  return s
 }
-/** Pass the card itself for your own cards. A string looks up a built-in one. */
-export function reduce(card:string|Spec,state:State,action:string,args:State){
+// What else has to be known before a field can change, because it limits the change or decides what it does.
+const needs:Record<string,Record<string,string[]>>={
+ alarm:{mode:['zones']},player:{playing:['elapsed']},download:{running:['progress']},backup:{running:['progress']},
+ humidity:{low:['high'],high:['low']},memory:{used:['total'],total:['used']},traffic:{down:['up'],up:['down']},raid:{health:['temps'],temps:['health']},
+ storage:{media:['backups','other','capacity'],backups:['media','other','capacity'],other:['media','backups','capacity'],capacity:['media','backups','other']}
+}
+/** Whether enough is known to change a field. A choice from a list or a colour does not depend on the last one; a switch or a number does. */
+export function canSet(c:Spec,s:State,key:string,wanted?:State[string]){
+ const f=c.fields[key],absolute=typeof f.initial==='string'
+ if(s[key]===undefined&&!absolute)return false
+ // Stopping is always possible.
+ return wanted===false||(needs[layoutOf(c)]?.[key]??[]).every(k=>!Object.hasOwn(c.fields,k)||s[k]!==undefined)
+}
+/**
+ * Pass the card itself for your own cards. A string looks up a built-in one.
+ * Every field is required. With `partial`, fields may be missing and stay missing, and a change that depends on one is refused.
+ */
+export function reduce(card:string|Spec,state:State,action:string,args:State,{partial=false}:{partial?:boolean}={}){
  const c=typeof card!=='string'?card:Object.hasOwn(lookup,card)?lookup[card]:undefined
  if(!c)throw Error('Unknown card')
  const id=layoutOf(c),end=c.fields.elapsed?.max
  const key=commands(c).find(([,f])=>f.write===action)?.[0]
  if(!key||Object.keys(args).length!==1||!Object.hasOwn(args,key))throw Error('Unsupported action or arguments')
  const wanted=args[key]
- if(wanted===undefined)throw Error('Unsupported action or arguments')
+ if(partial&&(wanted===undefined||!canSet(c,state,key,wanted)))throw Error('Not enough is known to change '+key+' for '+c.title)
  if(typeof wanted==='number'&&!onStep(c.fields[key],wanted))throw Error('Invalid '+key+' for '+c.title)
  const next={...state,...args}
  if(id==='request'&&(state.decision!=='Pending'||args.decision==='Pending'))throw Error('Choose Approve or Deny on a pending request')
@@ -307,7 +325,6 @@ export function reduce(card:string|Spec,state:State,action:string,args:State){
  // Some lights report brightness 0 while off. On needs a visible level.
  if(id==='light'&&next.on&&next.brightness===0)next.brightness=c.fields.brightness.min||c.fields.brightness.step||1
  if(id==='volume'&&key==='volume')next.muted=false
- // What was unknown before the command is still unknown.
- return validate(c,next,{partial:true})
+ return validate(c,next,{partial})
 }
 

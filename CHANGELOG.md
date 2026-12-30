@@ -6,16 +6,16 @@ Cards can now show a home as it is known: read only, with gaps, and with the age
 
 **New**
 - `readOnly` on `HubCard`, `ConnectedCard` and in `render` of your own cards: values only, nothing to press, and no command is sent.
-- A field that is missing from the state shows as "Unknown", never as 0, off or a sample value. Totals and percentages that need it say so too. `validate(spec, state, { partial: true })` allows such a state.
+- A field that is missing from the state shows as "Unknown", never as 0, off or a sample value, and in a neutral colour. Totals and percentages that need it say so too. `validate` and `reduce` allow such a state only with `{ partial: true }`, and then refuse a change that depends on something unknown. A card with its own `render` opts in with `partialState: true`.
 - `reading`: the age of the values in your own words, on every size.
 - `details`: one labelled control on any card. It also works after the connection is lost.
 - `fill`: the card grows to the height of its container.
-- `requestId()`: request IDs on a plain HTTP home address, where browsers have no `crypto.randomUUID`. Without safe random numbers it throws and nothing is sent. PINs still need HTTPS.
+- `requestId()`: request IDs on a plain HTTP home address, where browsers have no `crypto.randomUUID`. Without safe random numbers it throws and nothing is sent.
 
 **Changed**
 - On touch screens every slider, list, round button, colour dot, switch and segment reacts on at least 44 px, and no two areas overlap. On cards narrower than about 330 px the light card shows four or five colours and the free choice, instead of all six.
-- `ConnectedCard` shows a snapshot with missing fields instead of an error.
-- `reduce` accepts a state with missing fields and leaves them out of the result. A server that must have every field checks its state with `validate` first.
+- PINs need a page over HTTPS or on localhost. `ConnectedCard` with `secure`, also with an access adapter of your own, and `HttpGatewayAccess` refuse before any keypad or request and say why. Before, a plain HTTP page failed there with a technical error.
+- With a built-in layout, `ConnectedCard` shows a snapshot with missing fields instead of an error.
 
 ## 1.3.0 · 2026-12-29
 

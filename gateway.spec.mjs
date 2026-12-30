@@ -156,6 +156,55 @@ change()
 await Promise.resolve()
 assert.equal(transport.peek('lock').revision, 2)
 stop()
+
+// A page without HTTPS can be changed on its way, so nobody may type a PIN there. An app's own access is refused as well.
+{
+  let asked = 0
+  const touch = async () => { asked++; return null }
+  const own = { send: touch, openView: touch }
+  const wait = () => new Promise(done => setTimeout(done, 300))
+  globalThis.isSecureContext = false
+  globalThis.fetch = touch
+  try {
+    const client = new HttpGatewayAccess(base, touch)
+    await assert.rejects(client.send(entity, cmd, fresh()), /PINs need HTTPS.*Nothing was sent/)
+    await assert.rejects(client.openView(entity, fresh()), /PINs need HTTPS.*Nothing was sent/)
+    for (const access of [own, client]) {
+      stop = connect({ ...setup, access }, render)
+      change()
+      await wait()
+      assert.match(view.error, /PINs need HTTPS/)
+      stop = connect({ transport, secure: true, entityId: 'light', spec: lookup.light, access }, render)
+      view.send('setBrightness', { brightness: 30 })
+      await wait()
+      assert.match(view.error, /PINs need HTTPS/)
+      stop = connect({ transport, secure: true, entityId: 'camera', spec: lookup.camera, access }, render)
+      await view.gate.unlock()
+      assert.match(view.error, /PINs need HTTPS/)
+    }
+    assert.equal(asked, 0)
+    const { revision } = transport.peek('lock')
+    stop = connect({ ...setup, secure: false }, render)
+    view.send('setLocked', { locked: true })
+    await Promise.resolve()
+    assert.equal(transport.peek('lock').revision, revision + 1, 'a card without secure still works')
+    stop()
+  } finally {
+    delete globalThis.isSecureContext
+    globalThis.fetch = original
+  }
+}
+
+// Gaps: built-in layouts say Unknown. A card with its own render has to say that it can.
+{
+  const gaps = new MemoryTransport({ mine: { on: false } }, reduce)
+  const mine = { ...lookup.toggle, id: 'mine', render: ({ state }) => ({ glance: '', main: state.channel.length }) }
+  const at = spec => { stop = connect({ entityId: 'mine', transport: gaps, spec }, render); stop(); return view }
+  assert.match(at(mine).error, /Invalid channel/)
+  assert.equal(at(mine).snapshot, undefined, 'render is never called with a gap')
+  assert.equal(at({ ...mine, partialState: true }).snapshot.state.on, false)
+  assert.equal(at({ ...mine, render: undefined, layout: 'toggle' }).snapshot.state.on, false)
+}
 console.log('Gateway grants, cancellation, cooldown responses, protected writes and revision checks passed.')
 
 // A view grant authorizes exactly one GET. The PIN and grant stay out of the URL.

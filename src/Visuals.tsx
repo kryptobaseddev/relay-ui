@@ -33,7 +33,7 @@ export function Dial({target,current,off,onSet,min=60,max=86,step=1,unit='°F'}:
   </svg>
   <div><strong className={gone?'gone':undefined}>{say(target,'°')}</strong><small>Indoor {say(current,'°')}</small></div>
  </>
- if(!onSet)return <div className="dial" role="img" aria-label={'Setpoint '+say(target,' '+unit)}>{face}</div>
+ if(!onSet||gone)return <div className="dial" role="img" aria-label={'Setpoint '+say(target,' '+unit)}>{face}</div>
  return <div className="dial" role="slider" tabIndex={0} aria-label="Thermostat setpoint" aria-valuemin={min} aria-valuemax={max} aria-valuenow={gone?undefined:target} aria-valuetext={say(target,' '+unit)}
    onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);drag(e)}}
    onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))drag(e)}}

@@ -158,6 +158,18 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
       await door('lost').getByRole('button',{name:'Details, Lost'}).click();ok(name+' Details still opens',await p.evaluate(()=>window.opened.join())==='lost')
       ok(name+' the controls of a lost card rest',await door('lost').getByRole('slider').evaluate(e=>!!e.closest('[inert]')))
       ok(name+' fill',Math.abs(await height('tall')-480)<1&&Math.abs(await height('plain')-480)<1&&await height('low')===300,[await height('tall'),await height('plain'),await height('low')].join())
+      ok(name+' a set kept from before sends nothing once read only',await p.evaluate(()=>{window.sent.length=0;window.keep('on',true);return window.sent.length})===0)
+      ok(name+' a dial without a target cannot be moved',await door('dial').locator('[role=slider],[tabindex]').count()===0)
+      ok(name+' no Details while the view is hidden',await door('vault').getByRole('button',{name:'Details, Front porch'}).count()===0)
+      await door('vault').getByRole('button',{name:/^Unlock view/}).click();await door('vault').getByRole('button',{name:'Details, Front porch'}).click();ok(name+' Details on an open protected view',await p.evaluate(()=>window.opened.at(-1))==='vault')
+    }catch(e){ok(name+' run',false,String(e).slice(0,600))}
+    await context.close()
+  }
+  { // The buttons under a card are for fingers too.
+    const name=engine+' 320 touch',context=await browser.newContext({viewport:{width:320,height:874},hasTouch:true,isMobile:true}),p=await context.newPage();p.setDefaultTimeout(6000)
+    try{
+      await p.goto(page('both','?wired&size=Medium'));await p.locator('[data-door=vault]').getByRole('button',{name:/^Unlock view/}).tap()
+      for(const button of ['Hide now','Reconnect']){const {width,height}=await p.getByRole('button',{name:button}).boundingBox();ok(name+' '+button+' is 44 px high',width>=44&&height>=44,width+'x'+height)}
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}
     await context.close()
   }
@@ -168,6 +180,14 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
       if(!random)await p.addInitScript(()=>Object.defineProperty(window,'crypto',{value:undefined}))
       await p.goto('http://hub.home.test/');const lampCard=p.locator('[data-door=lamp]');await lampCard.getByRole('switch').click()
       ok(name+' has no randomUUID',await p.evaluate(()=>!isSecureContext&&!window.crypto?.randomUUID))
+      if(random){
+        // No keypad and no request to the gateway, also with the app's own access. Nobody can trust what an HTTP page shows.
+        const asked=[];p.on('request',r=>{if(r.url().includes('hub.test/'))asked.push(r.url())})
+        for(const [id,control] of [['front','Unlock door, Front door'],['slow','Unlock door, Slow door'],['porch','Unlock view, Porch']]){
+          await p.locator('[data-door='+id+']').getByRole('button',{name:control}).click();await p.locator('[data-door='+id+']').getByText('PINs need HTTPS').waitFor()}
+        await p.locator('[data-door=safe] input[type=range]').fill('30');await p.locator('[data-door=safe]').getByText('PINs need HTTPS').waitFor()
+        ok(name+' never asks for a PIN',!asked.length&&await p.locator('dialog').count()===0&&await p.evaluate(()=>window.sent.every(([id])=>id==='lamp')),asked.join())
+      }
       if(random){await lampCard.locator('[role=switch][aria-checked=true]').waitFor();ok(name+' sends the command',await p.evaluate(()=>window.sent.length)===1)}
       else{await lampCard.getByText('no safe random numbers').waitFor();ok(name+' sends nothing and says why',await p.evaluate(()=>window.sent.length)===0)}
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}

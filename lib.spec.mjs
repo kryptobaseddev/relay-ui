@@ -92,7 +92,7 @@ for(const url of ['http://hub.example/api','http://192.0.2.4/api','http://localh
 
 // A missing reading is said to be unknown. It never turns into 0, off or a sample value.
 const bare=(spec,state,size='Large',more={})=>html(h(HubCard,{spec,state,size,send(){},...more}))
-const words=markup=>markup.replace(/<select.*?<\/select>/gs,list=>list.match(/selected="">([^<]*)/)?.[1]??'').replace(/<input[^>]*placeholder="Unknown"[^>]*value=""[^>]*>/g,'Unknown').replace(/<[^>]+>/g,' ')
+const words=markup=>markup.replace(/<select.*?<\/select>/gs,list=>list.match(/selected="">([^<]*)/)?.[1]??'').replace(/<[^>]+>/g,' ')
 const without=(id,...keys)=>Object.fromEntries(Object.entries(seed[id]).filter(([key])=>!keys.includes(key)))
 const broken=/NaN|Infinity|undefined|null|\[object/
 for(const c of cards){
@@ -124,11 +124,49 @@ assert.ok(!bare(lookup.camera,{...without('camera','privacy'),frame:'/porch.jpg'
 assert.ok(words(bare(light,without('light','brightness'),'Small')).includes('On'))
 assert.throws(()=>validate(storage,{capacity:12,media:99},{partial:true}))
 assert.throws(()=>validate(light,{brightness:0,on:true},{partial:true}))
-assert.equal(reduce(light,without('light','color'),'setPower',{on:false}).on,false)
-assert.ok(!('color' in reduce(light,without('light','color'),'setPower',{on:false})),'a command does not fill in what is unknown')
-assert.throws(()=>reduce(light,without('light','color'),'setBrightness',{brightness:900}))
-assert.throws(()=>reduce(light,seed.light,'setPower',{on:undefined}))
-assert.throws(()=>reduce(request,without('request','decision'),'decide',{decision:'Approved'}))
+// Without the option, reduce refuses a gap as it did in 1.3.0. A server that stores the result relies on it.
+const gap={partial:true},limits=(fields)=>({...lookup.humidity,id:'own',layout:'humidity',fields:{...lookup.humidity.fields,...fields}})
+const own2=limits({low:{...lookup.humidity.fields.low,write:'setLow'},high:{...lookup.humidity.fields.high,write:'setHigh'}})
+for(const [card,state,action,args] of [['lock',{},'setLocked',{locked:false}],['alarm',without('alarm','zones'),'setMode',{mode:'Disarmed'}],
+  ['backup',{...without('backup','progress'),running:false},'setRunning',{running:true}],[own2,without('humidity','high'),'setLow',{low:90}],[light,without('light','color'),'setPower',{on:false}]])
+  assert.throws(()=>reduce(card,state,action,args),/Invalid/)
+assert.throws(()=>reduce(light,seed.light,'setPower',{on:undefined}),/Invalid on/)
+// With it, a change that starts from an unknown value, or is limited by one, is refused.
+for(const [card,state,action,args] of [['lock',without('lock','locked'),'setLocked',{locked:true}],['toggle',without('toggle','on'),'setPower',{on:true}],
+  ['thermostat',without('thermostat','target'),'setTarget',{target:70}],['counter',without('counter','value'),'setCount',{value:0}],['slider',without('slider','value'),'setPosition',{value:50}],
+  ['alarm',without('alarm','zones'),'setMode',{mode:'Disarmed'}],['alarm',without('alarm','zones'),'setMode',{mode:'Away'}],
+  ['backup',{...without('backup','progress'),running:false},'setRunning',{running:true}],['download',{...without('download','progress'),running:false},'setRunning',{running:true}],
+  ['player',{...without('player','elapsed'),playing:false},'setPlaying',{playing:true}],
+  [own2,without('humidity','high'),'setLow',{low:90}],[own2,without('humidity','low'),'setHigh',{high:10}],[light,seed.light,'setPower',{on:undefined}]])
+  assert.throws(()=>reduce(card,state,action,args,gap),undefined,action)
+assert.throws(()=>reduce(light,without('light','color'),'setBrightness',{brightness:900},gap))
+assert.throws(()=>reduce(request,without('request','decision'),'decide',{decision:'Approved'},gap))
+assert.deepEqual(reduce(light,without('light','color'),'setPower',{on:false},gap),{...without('light','color'),on:false},'a gap stays a gap')
+assert.equal(reduce('download',without('download','progress'),'setRunning',{running:false},gap).running,false,'stopping is always possible')
+assert.equal(reduce('thermostat',without('thermostat','mode'),'setMode',{mode:'Heat'},gap).mode,'Heat','a choice does not depend on the last one')
+// The card offers nothing that reduce would refuse.
+for(const [id,key,gone] of [['alarm','zones',/segment/],['alarm','mode',/^$/],['backup','progress',/aria-label="Resume"/],['player','elapsed',/aria-label="Resume"/],['slider','value',/segment|range/],['counter','value',/<button/],['number','value',/<input|<button/],['thermostat','target',/role="slider"|tabindex|Decrease/]])
+  assert.ok(!gone.test(bare(lookup[id],{...without(id,key),...('running' in seed[id]&&{running:false}),...('playing' in seed[id]&&{playing:false})},'Medium')),id+' without '+key+' still offers a change')
+
+// An unknown state looks neutral: no colour and no picture of any state it could have.
+for(const [id,key] of [['lock','locked'],['alarm','mode'],['router','online'],['contact','open'],['motion','detected'],['battery','level'],['raid','health'],['switch','ports'],['health','api'],['camera','privacy'],
+  ['light','on'],['fan','on'],['source','on'],['warmth','on'],['outlet','on'],['toggle','on'],['wifi','on'],['air','value'],['humidity','value'],['request','decision'],['queue','running'],['task','disks'],['thermostat','mode']])
+  assert.match(bare(lookup[id],without(id,key),'Large').match(/--relay-accent:([^";]*)/)[1],/var\(--relay-dim\)/,id+' without '+key+' keeps its colour')
+const picture=(id,state)=>bare(lookup[id],state,'Large').match(/<span class="token">(.*?)<\/span>/)[1]
+for(const locked of [true,false])assert.notEqual(picture('lock',without('lock','locked')),picture('lock',{...seed.lock,locked}))
+for(const [id,key] of [['alarm','mode'],['battery','level'],['task','disks']])assert.notEqual(picture(id,without(id,key)),picture(id,seed[id]),id+' keeps a picture that says all is well')
+for(const c of cards)assert.match(bare(c,{},'Small').match(/--relay-accent:([^";]*)/)[1],/var\(--relay-dim\)/,c.id+' has a colour for nothing')
+const shut=bare(lookup.camera,{...seed.camera,privacy:true}).match(/<span class="row">(<svg.*?<\/svg>)Privacy on/)[1]
+assert.ok(!bare(lookup.camera,without('camera','privacy')).includes(shut),'a closed padlock says that privacy is on')
+assert.ok(!bare(lookup.air,without('air','value')).includes('--relay-red'),'no good to high colours without a value')
+// The rest of the second review.
+assert.ok(words(bare(lookup.volume,without('volume','muted'),'Small')).includes('Mute Unknown'))
+assert.ok(bare(light,without('light','color')).includes('aria-label="Custom color, now Unknown"'))
+{
+  const out=bare(net,{...seed.switch,ports:[1000,0,2500,100]},'Medium',{readOnly:true})
+  for(const [name,text] of [['Port 1, 1000 Mbps','1G'],['Port 2, No link','–'],['Port 3, 2500 Mbps','2.5G'],['Port 4, 100 Mbps','100']])assert.match(out,new RegExp('aria-label="'+name+'">.*?<small>'+text+'</small>'))
+  assert.ok(bare(raid,seed.raid,'Medium',{readOnly:true}).includes('aria-label="Bay 3, 96% health"'))
+}
 
 // Read only: the values, and nothing to press, on every card and size.
 const usable=/<(button|input|select|textarea|form|fieldset|label|a)\b|role="(switch|slider|button)"|tabindex|class="[^"]*\b(switch|segment|pick|ib|btn)\b/

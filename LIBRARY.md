@@ -50,11 +50,15 @@ All of these are optional, on `HubCard` and on `ConnectedCard`.
 
 A card with `reading` or `details` is 32 to 48 px taller, so its content keeps its room.
 
-**Missing fields.** Leave a field out of `state` when you do not know it. The card says "Unknown", and so does every total or percentage that needs it. A switch or plus and minus need a value to start from, so they are gone until it is known; a choice from a list stays. `validate` still asks for every field; `validate(spec, state, { partial: true })` allows gaps. `reduce` checks a command and leaves what was unknown unknown.
+**Missing fields.** Leave a field out of `state` when you do not know it. The card says "Unknown" in a neutral colour, and so does every total or percentage that needs it.
 
-**Protected views.** With `secure`, a hidden view keeps its **Unlock view** button when read only, because it opens the reading and changes nothing. **Hide now** and **Reconnect** stay too. While the view is hidden, `reading` and `details` are not shown.
+- A switch, slider or number needs its own value to be known, so its control is gone until then. A control is also gone when something that limits it is unknown: an alarm without its zones cannot be set, and a job without its progress cannot be started. Stopping, and a choice from a list or a colour, stay possible.
+- `HubCard` accepts gaps. `ConnectedCard` accepts them for the built-in layouts. A card with its own `render` shows an error instead, and `render` is not called, until you set `partialState: true` on the card. Its `render` must then handle a missing field.
+- `validate` and `reduce` ask for every field, as in 1.3. Pass `{ partial: true }` as the last argument to allow gaps. `reduce` then refuses the changes above and does not fill the gaps.
 
-**Plain HTTP at home.** Browsers leave `crypto.randomUUID` out on a plain HTTP address. `requestId()` makes the ID for a command there too, and throws when the browser has no safe random numbers. PINs still need HTTPS.
+**Protected views.** With `secure`, a hidden view keeps its **Unlock view** button when read only, because it opens the reading and changes nothing. **Hide now** and **Reconnect** stay too. `reading` and `details` show once the view is open.
+
+**Plain HTTP at home.** Browsers leave `crypto.randomUUID` out on a plain HTTP address. `requestId()` makes the ID for a command there too, and throws when the browser has no safe random numbers. PINs do not work there: `ConnectedCard` with `secure`, also with your own `access`, and `HttpGatewayAccess` refuse before any keypad or request, and say that PINs need HTTPS. The page itself must be a secure context, which is HTTPS or localhost; an HTTPS gateway alone is not enough. If you call `requestPin` or `enrollPin` yourself, check `isSecureContext` first.
 
 ## Your own cards
 
@@ -62,7 +66,7 @@ A card with `reading` or `details` is 32 to 48 px taller, so its content keeps i
 | --- | --- |
 | Another device of a known kind | `{ ...lookup.storage, id: 'backup-nas', layout: 'storage', label: 'Backup NAS' }` |
 | Other units, limits or choices | Replace that field in `fields`: unit, min, max, step, options, labels |
-| A new kind of card | Add `render({ spec, size, state, set })` and return `glance`, `main`, and optionally `top` and `extra`. The frame, sizes, connection and PIN protection stay shared |
+| A new kind of card | Add `render({ spec, size, state, set })` and return `glance`, `main`, and optionally `top` and `extra`. Set `partialState: true` if it can handle missing fields. The frame, sizes, connection and PIN protection stay shared |
 | Pictures | Pass `artwork`, addresses by track, request title or camera frame. Missing pictures show an icon |
 
 A protected card you draw yourself hides its readings until the PIN opens the view. Set `protectView: false` to show readings and protect only the actions, or `protectView: true` to hide them on any card.
@@ -71,4 +75,4 @@ Pass your own card object to `reduce`, not its id. Lists such as drives, ports, 
 
 ## Security
 
-The library asks for a PIN and passes it to your server. It never decides. See [ACCESS.md](ACCESS.md) and [TRANSPORT.md](TRANSPORT.md) for the server's duties and [SERVER.md](SERVER.md) for the ready-made server part. The PIN address must be HTTPS. Only localhost may use HTTP. The demo's in-browser PIN store is not part of the package.
+The library asks for a PIN and passes it to your server. It never decides. See [ACCESS.md](ACCESS.md) and [TRANSPORT.md](TRANSPORT.md) for the server's duties and [SERVER.md](SERVER.md) for the ready-made server part. Both the page and the PIN address must be HTTPS. Only localhost may use HTTP. The demo's in-browser PIN store is not part of the package.

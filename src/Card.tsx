@@ -1,18 +1,26 @@
-import {useState, useEffect, type CSSProperties, type ReactNode} from 'react'
+import {useState, useEffect, useRef, type CSSProperties, type ReactNode} from 'react'
 import {Icon} from './Icon'
 import {Dial,Line,Bars,Blank,grouped,Pill,Meter,round,avg,end,sum,say,missing} from './Visuals'
-import {layoutOf,nextStep,quality,type Spec,type Size} from './catalog'
+import {canSet,layoutOf,nextStep,quality,type Spec,type Size} from './catalog'
 import type {State} from './transport'
 
 const minutes=(t:number)=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const palette=['#ffbd60','#ffe7b5','#fcfcf5','#89c6ff','#b299ff','#ff92ad']
 const modes:Record<string,string>={Cool:'snow',Heat:'fire',Auto:'fan',Off:'power'}
+/** The main values of a card. Without them its icon and colour would claim something. */
+const states:Record<string,string[]>={
+ lock:['locked'],alarm:['mode'],router:['online'],contact:['open'],motion:['detected'],battery:['level'],raid:['health'],switch:['ports'],camera:['privacy'],
+ light:['on'],fan:['on'],source:['on'],warmth:['on'],outlet:['on'],toggle:['on'],wifi:['on'],air:['value'],humidity:['value','low','high'],request:['decision'],
+ queue:['running'],download:['running','progress'],backup:['running','progress'],thermostat:['mode','target'],tabs:['mode'],scenes:['scene'],
+ player:['track','playing'],volume:['volume','muted'],slider:['value'],counter:['value'],number:['value'],logs:['first'],
+ power:['history'],latency:['history'],thermal:['history'],traffic:['down','up'],solar:['hourly'],cpu:['cores'],
+ storage:['media','backups','other','capacity'],volumes:['usage'],memory:['used','total']
+}
 const css=(v:Record<string,string|number>)=>v as CSSProperties
 function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;label:string}){
- const shown=missing(value)?'':String(value)
- const [draft,set]=useState(shown)
- useEffect(()=>set(shown),[shown])
- return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required placeholder={shown?undefined:'Unknown'} aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
+ const [draft,set]=useState(String(value))
+ useEffect(()=>set(String(value)),[value])
+ return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
 }
 export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void;
  /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
@@ -40,13 +48,17 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  const n=(k:string)=>known(k)?Number(s[k]):NaN,str=(k:string)=>say(s[k]),arr=(k:string)=>(s[k]??[]) as number[]
  const is=(k:string,yes:string,no:string)=>known(k)?(s[k]?yes:no):'Unknown'
  const tell=(k:string,name:string,text:string)=>known(k)?text:name+' Unknown'
- // A control needs a value to start from, and a card that may send.
- const live=(k:string)=>!readOnly&&known(k)
- const set=(k:string,v:State[string])=>{if(!readOnly)send(c.fields[k].write!,{[k]:v})}
- const accent=id==='light'&&s.on&&known('color')?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
+ // The latest value, for an own card that kept `set` from an earlier drawing.
+ const closed=useRef(readOnly);closed.current=readOnly
+ // A card offers a change only when enough is known for it. An own card decides that itself.
+ const live=(k:string,v?:State[string])=>!readOnly&&canSet(c,s,k,v)
+ const set=(k:string,v:State[string])=>{if(!closed.current&&(c.render||canSet(c,s,k,v)))send(c.fields[k].write!,{[k]:v})}
+ // A card whose state is unknown takes no colour that could mean one.
+ const told=states[id],unsure=!c.render&&(told?!told.every(known):['task','health'].includes(id)&&Object.keys(c.fields).some(k=>typeof c.fields[k].initial==='boolean'&&!known(k)))
+ const accent=unsure?'var(--relay-dim)':id==='light'&&s.on&&known('color')?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
  const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button type="button" className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
  // A switch states the opposite of now, so it needs to know what now is.
- const sw=(k='on')=>live(k)&&<button type="button" className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
+ const sw=(k='on')=>live(k,!s[k])&&<button type="button" className="switch" role="switch" aria-checked={!!s[k]} aria-label={c.label+' '+c.fields[k].help} onClick={()=>set(k,!s[k])}><i/></button>
  const metric=(v:ReactNode,unit?:string)=><div className="metric"><strong>{missing(v)?'Unknown':v}</strong>{unit&&!missing(v)&&v!=='Unknown'&&<span>{unit}</span>}</div>
  const slide=(k:string,kind='')=>{
  const f=c.fields[k],value=n(k)
@@ -54,23 +66,27 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  if(!live(k))return kind==='tempRange'&&known(k)?<div className="band tempRange" role="img" aria-label={f.help+': '+text}><i style={{left:part+'%'}}/></div>:<Meter value={part} label={f.help} text={text}/>
  return <input className={'range '+kind} type="range" aria-label={f.help} aria-valuetext={text} min={f.min} max={f.max} step={f.step} value={value} onChange={e=>set(k,+e.target.value)} style={css({'--relay-pct':part+'%'})}/>
  }
- const seg=(k:string,secure=false)=>!readOnly&&<div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><button type="button" key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
+ const seg=(k:string,secure=false)=>live(k)&&<div className="segment" aria-label={c.fields[k].help}>{c.fields[k].options?.map(v=><button type="button" key={v} aria-pressed={v===s[k]} onClick={()=>secure&&!pinGuarded?ask({[k]:v}):set(k,v)} disabled={secure&&v===s[k]}>{v}</button>)}</div>
  const detail=(a:ReactNode,b:ReactNode)=><div className="spread details"><small>{a}</small><small>{b}</small></div>
  const pick=(k:string,icon?:string)=>readOnly?!small&&<Pill text={str(k)} icon={icon}/>:<label className="pick">{icon&&<Icon name={icon} size={15}/>}<select value={known(k)?str(k):''} onChange={e=>set(k,e.target.value)} aria-label={c.fields[k].help}>{!known(k)&&<option value="" disabled>Unknown</option>}{c.fields[k].options?.map(v=><option key={v}>{v}</option>)}</select><Icon name="chevron" size={14}/></label>
  const stepper=(k:string,child:ReactNode)=>!live(k)?<div className="spread stepper">{child}</div>:<div className="spread stepper">{btn('minus','Decrease '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),-1)),'round',nextStep(c.fields[k],n(k),-1)>=n(k))}{child}{btn('plus','Increase '+c.fields[k].help,()=>set(k,nextStep(c.fields[k],n(k),1)),'round',nextStep(c.fields[k],n(k),1)<=n(k))}</div>
- const transport=(k:string)=>live(k)&&(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
+ const transport=(k:string)=>live(k,!s[k])&&(btn(s[k]?'pause':'play',s[k]?'Pause':'Resume',()=>set(k,!s[k]),'round'))
  const art=(key:string,icon:string)=>artwork&&Object.hasOwn(artwork,key)?<img alt="" src={artwork[key]}/>:<span className="art"><Icon name={icon} size={24}/></span>
  const toggleState=c.fields.on?is('on','On','Off'):'On'
  let main:ReactNode,glance:ReactNode,extra:ReactNode,top:ReactNode,icon=c.icon
  const list=(rows:ReactNode[])=> <div className="rows">{rows.map((r,i)=><div className="row" key={i}>{r}</div>)}</div>
  const lamp=(v:number,isSwitch:boolean)=><i style={{background:v?(isSwitch?(v>=1000?'var(--relay-green)':'var(--relay-gold)'):(v>=90?'var(--relay-green)':'var(--relay-gold)')):'var(--relay-faint)'}}/>
- const ports=(values:number[],isSwitch=false)=><div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=>readOnly?<span key={i}>{lamp(v,isSwitch)}{i+1}</span>:<button type="button" key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}>{lamp(v,isSwitch)}{i+1}</button>)}</div>
+ const ports=(values:number[],isSwitch=false)=>{
+ const name=(v:number,i:number)=>isSwitch?'Port '+(i+1)+', '+(v?v+' Mbps':'No link'):'Bay '+(i+1)+', '+v+'% health'
+ const short=(v:number)=>!isSwitch?v+'%':!v?'–':v>=1000?round(v/1000)+'G':v
+ return <div className={'ports '+(isSwitch?'ether':'')+(values.length>8?' many':'')}>{values.map((v,i)=>readOnly?<span key={i} role="img" aria-label={name(v,i)}>{lamp(v,isSwitch)}{i+1}<small>{short(v)}</small></span>:<button type="button" key={i} aria-label={(isSwitch?'Port ':'Bay ')+(i+1)} aria-pressed={i===Math.min(slot,values.length-1)} onClick={()=>setSlot(i)}>{lamp(v,isSwitch)}{i+1}</button>)}</div>
+ }
  if(c.render)({glance,main,top,extra}=c.render({spec:c,size,state,set,readOnly}))
  else switch(id){
  case 'thermostat': {
    glance=metric(say(n('target'),'°'),known('mode')?str('mode'):'Mode Unknown')
    top=pick('mode',modes[str('mode')])
-   main=stepper('target',compact?metric(say(n('target'),'°')):<Dial onSet={readOnly?undefined:value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'} min={c.fields.target.min} max={c.fields.target.max} step={c.fields.target.step} unit={c.fields.target.unit}/>)
+   main=stepper('target',compact?metric(say(n('target'),'°')):<Dial onSet={!live('target')?undefined:value=>set('target',value)} target={n('target')} current={n('current')} off={s.mode==='Off'} min={c.fields.target.min} max={c.fields.target.max} step={c.fields.target.step} unit={c.fields.target.unit}/>)
    extra=<div className="spread details"><small>Indoor {say(s.current,c.fields.current.unit)}</small><div className="row"><small>Fan</small>{pick('fan','fan')}</div></div>
    break
  }
@@ -81,7 +97,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    main=<div className={'lightBody '+(s.on===false?'dimmed':'')}>
     {full&&metric(level,known('brightness')?'Brightness':'Brightness Unknown')}
     <div className="row lightbar"><Icon name="sun" size={17}/>{slide('brightness','bright')}<Icon name="sun" size={24}/></div>
-    {compact?<small>{s.on?tell('brightness','Brightness',n('brightness')+'% brightness'):toggleState}</small>:readOnly?<div className="row shade"><i style={{background:known('color')?str('color'):undefined}}/><small>Color</small><span>{known('color')?str('color').toUpperCase():'Unknown'}</span></div>:<div className="spread swatches">{palette.map((v,i)=><button type="button" key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label="Custom color" value={known('color')?str('color'):'#000000'} onChange={e=>set('color',e.target.value)}/></label></div>}
+    {compact?<small>{s.on?tell('brightness','Brightness',n('brightness')+'% brightness'):toggleState}</small>:readOnly?<div className="row shade"><i style={{background:known('color')?str('color'):undefined}}/><small>Color</small><span>{known('color')?str('color').toUpperCase():'Unknown'}</span></div>:<div className="spread swatches">{palette.map((v,i)=><button type="button" key={v} aria-label={['Amber','Warm white','Daylight','Blue','Lavender','Rose'][i]} style={{background:v}} aria-pressed={v===s.color} onClick={()=>set('color',v)}/>)}<label className="rainbow"><input type="color" aria-label={known('color')?'Custom color':'Custom color, now Unknown'} value={known('color')?str('color'):'#000000'} onChange={e=>set('color',e.target.value)}/></label></div>}
    </div>
    extra=readOnly?detail('Power · '+toggleState,'Stored level '+say(n('brightness'),'%')):detail('Selected color',known('color')?str('color').toUpperCase():'Unknown')
    break
@@ -108,7 +124,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    main=<div className={'feed '+(open?'':'shut')}>
     {open&&!wire&&(picture?<img src={picture} alt={c.label+' camera view'}/>:<span className="placeholder">{known('frame')?'No picture':'Picture Unknown'}</span>)}
     {open&&wire&&<span className="placeholder">Camera frame</span>}
-    {!open?<span className="row"><Icon name="lock"/>{tell('privacy','Privacy','Privacy on')}</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
+    {!open?<span className="row"><Icon name={known('privacy')?'lock':'more'}/>{tell('privacy','Privacy','Privacy on')}</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
     <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{live('privacy')&&btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
    extra=detail(str('resolution'),tell('motion','Motion',s.motion?'Motion detected':'No motion'))
    break
@@ -147,7 +163,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    const backup=id==='backup',done=n('progress')===100,status=done?'Complete':known('progress')?is('running','Running','Paused'):is('running','Running','Not running')
    const sec=(100-n('progress'))/100*n('total')*1000/n('rate')
    glance=metric(n('progress'),'%')
-   top=done&&!readOnly?btn('refresh','Run again',()=>set('running',true),'round'):transport('running')
+   top=done&&live('running')?btn('refresh','Run again',()=>set('running',true),'round'):transport('running')
    main=<>{full&&<strong className="truncate">{str(backup?'destination':'file')}</strong>}<div className="spread">{glance}<small>{s.running&&!backup?tell('rate','Rate',s.rate+' MB/s'):status}</small></div><Meter value={n('progress')}/>
     {full&&<small>{backup?'Backup · '+str('scope'):done?'Ready':s.running?(missing(sec)?'Time left Unknown':Math.floor(sec/60)+' min '+Math.floor(sec%60)+' sec left'):known('running')?'Transfer paused':'Transfer Unknown'}</small>}</>
    extra=backup?detail(str('schedule'),str('destination')):detail(missing(n('total')*n('progress'))?'Received Unknown':round(n('total')*n('progress')/100)+' GB received',tell('total','Size',s.total+' GB total'))
@@ -155,9 +171,9 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  }
  case 'alarm':case 'lock':{
    const lock=id==='lock',mode=lock?is('locked','Locked','Unlocked'):!known('mode')?'Unknown':s.mode==='Disarmed'?'Disarmed':'Armed · '+s.mode
-   icon=lock&&s.locked===false?'unlock':icon
+   icon=lock&&!s.locked?'unlock':icon
    glance=metric(mode)
-   main=confirm&&!readOnly?<><strong>{lock?(confirm.locked?'Lock door?':'Unlock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button type="button" className="btn" onClick={()=>ask(null)}>Cancel</button><button type="button" className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?tell('battery','Battery',s.battery+'% battery'):tell('zones','Zones',s.zones+' zones monitored')}</small>}{lock?live('locked')&&<button type="button" className="btn" aria-label={(s.locked?'Unlock':'Lock')+' door, '+c.label} onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
+   main=confirm&&live(lock?'locked':'mode')?<><strong>{lock?(confirm.locked?'Lock door?':'Unlock door?'):'Set mode to '+confirm.mode+'?'}</strong><div className="row decisions"><button type="button" className="btn" onClick={()=>ask(null)}>Cancel</button><button type="button" className="btn primary" onClick={()=>{set(lock?'locked':'mode',Object.values(confirm)[0]);ask(null)}}>Confirm</button></div></>:<>{glance}{full&&<small>{lock?tell('battery','Battery',s.battery+'% battery'):tell('zones','Zones',s.zones+' zones monitored')}</small>}{lock?live('locked')&&<button type="button" className="btn" aria-label={(s.locked?'Unlock':'Lock')+' door, '+c.label} onClick={()=>pinGuarded?set('locked',!s.locked):ask({locked:!s.locked})}>{s.locked?'Unlock':'Lock'} door</button>:seg('mode',true)}</>
    extra=detail(str('area'),lock?tell('battery','Battery',s.battery+'% battery'):tell('zones','Zones',s.zones+' zones'))
    break
  }
@@ -185,7 +201,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    if(c.fields.on)top=sw()
    glance=metric(toggleState==='On'?str(key):toggleState)
    main=<>{glance}{full&&<small>{fan?(off?'Standby':tell('direction','Rotation',s.direction+' rotation')):tv?(off?'Standby':tell('audio','Audio','Connected to '+s.audio)):!known('mode')?'Policy Unknown':s.mode==='Home'?'Comfort settings active':s.mode==='Away'?'Lights off, economy temperature':'Night lights and quiet hours'}</small>}
-   {!readOnly&&<fieldset disabled={off}>{seg(key)}</fieldset>}</>
+   {live(key)&&<fieldset disabled={off}>{seg(key)}</fieldset>}</>
    extra=fan?<div className="spread details"><small>Direction</small>{pick('direction')}</div>:tv?detail(str('resolution'),str('audio')):detail(str('area'),str('origin'))
    break
  }
@@ -194,7 +210,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    const status=air?(known('value')?quality(v):'Unknown'):missing(v+n('low')+n('high'))?'Unknown':v<n('low')?'Low':v>n('high')?'High':'In range'
    top=!small&&<Pill text={status}/>
    glance=metric(v,air?'AQI':'%')
-   main=<>{glance}{!air&&missing(n('low')+n('high'))?<Blank name="Target range" kind="band"/>:<div className="band" style={{background:air?'linear-gradient(to right,var(--relay-green) 33%,var(--relay-gold) 33% 66%,var(--relay-red) 66%)':'linear-gradient(to right,var(--relay-track) '+s.low+'%,var(--relay-green) '+s.low+'% '+s.high+'%,var(--relay-track) '+s.high+'%)'}}>{!missing(p)&&<i style={{left:p+'%'}}/>}</div>}
+   main=<>{glance}{(air?!known('value'):missing(n('low')+n('high')))?<Blank name={air?'Level':'Target range'} kind="band"/>:<div className="band" style={{background:air?'linear-gradient(to right,var(--relay-green) 33%,var(--relay-gold) 33% 66%,var(--relay-red) 66%)':'linear-gradient(to right,var(--relay-track) '+s.low+'%,var(--relay-green) '+s.low+'% '+s.high+'%,var(--relay-track) '+s.high+'%)'}}>{!missing(p)&&<i style={{left:p+'%'}}/>}</div>}
     {full&&<div className="spread"><small>{air?'Good':'0%'}</small><small>{air?'Moderate':known('low')||known('high')?str('low')+'–'+say(s.high,'% target'):'Target Unknown'}</small><small>{air?'High':'100%'}</small></div>}</>
    extra=air?detail('PM2.5 · '+say(s.dust,' µg/m³'),'CO₂ · '+say(s.co2,' ppm')):detail(str('sensor'),say(s.temp,'°F'))
    break
@@ -203,8 +219,8 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    const warm=id==='warmth',vol=id==='volume',k=vol?'volume':'value'
    if(warm)top=sw()
    if(vol)top=!live('muted')?!small&&!known('muted')&&<small>Mute Unknown</small>:btn(s.muted?'mute':'volume',s.muted?'Unmute':'Mute',()=>set('muted',!s.muted),'round')
-   glance=metric(s.muted?'Muted':toggleState==='On'?say(s[k],warm?' K':'%'):toggleState)
-   main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?readOnly?<div className="spread"><small>Closed</small><small>Open</small></div>:<div className="segment">{['Closed','Half','Open'].map((v,i)=><button type="button" key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
+   glance=metric(s.muted?'Muted':toggleState==='On'?say(s[k],warm?' K':'%'):toggleState,vol&&small&&!known('muted')?'Mute Unknown':undefined)
+   main=<>{glance}{slide(k,warm?'tempRange':'')}{full&&(id==='slider'?!live(k)?<div className="spread"><small>Closed</small><small>Open</small></div>:<div className="segment">{['Closed','Half','Open'].map((v,i)=><button type="button" key={v} aria-pressed={s.value===50*i} onClick={()=>set('value',50*i)}>{v}</button>)}</div>:<div className="spread"><small>{warm?'Warm · 2200 K':'Quiet'}</small><small>{warm?'Cool · 6500 K':'Loud'}</small></div>)}</>
    extra=warm?detail(str('room'),toggleState):vol?detail(str('source'),str('group')):detail(str('location'),str('kind'))
    break
  }
@@ -263,7 +279,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  case 'counter':case 'number':{
    const counter=id==='counter'
    glance=metric(n('value'),counter?'guests':c.fields.value.unit)
-   main=readOnly?<>{full&&!counter&&<strong>Cycle duration</strong>}{glance}{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>:counter?<>{stepper('value',glance)}{full&&<button type="button" className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
+   main=readOnly||(!counter&&!live('value'))?<>{full&&!counter&&<strong>Cycle duration</strong>}{glance}{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>:counter?<>{stepper('value',glance)}{full&&live('value')&&<button type="button" className="btn" onClick={()=>set('value',0)}>Reset count</button>}</>:<>{full&&<strong>Cycle duration</strong>}<Numeric label={c.fields.value.help} min={c.fields.value.min} max={c.fields.value.max} step={c.fields.value.step} unit={c.fields.value.unit} value={n('value')} send={v=>set('value',v)}/>{full&&<small>{c.fields.value.min}–{c.fields.value.max} {c.fields.value.unit}</small>}</>
    extra=detail(str('area'),counter?'Max '+c.fields.value.max:str('frequency'))
    break
  }
@@ -275,6 +291,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    break
  }
  }
+ if(unsure&&['lock','alarm','battery','task'].includes(id))icon='more' // Their pictures say locked, protected, charged and done.
  const camera=id==='camera'&&!small
  return <article aria-label={c.label+' · '+c.title} data-card={c.id} className={'card '+size+' '+id+(wire?' wire':'')+(readOnly?' readonly':'')+(reading||details?' footed':'')+(fill?' fill':'')} style={css({'--relay-accent':accent})}>
   {!camera&&<header className="spread" inert={paused}><div className="row name"><span className="token"><Icon name={icon} size={19}/></span><strong className="truncate" title={c.label}>{small&&id==='queue'?'Queue':c.label}</strong></div>{top}</header>}

@@ -43,7 +43,11 @@ function Board(){return <RelayRoot theme={query.get('theme')==='light'?'light':'
 // Connected cards with the additions of 1.4.
 const pushy:Spec={...lookup.toggle,id:'pushy',label:'Own',render:({set,state,readOnly})=>({glance:'',main:<button type="button" onClick={()=>set('on',!state.on)}>{readOnly?'Read only':'Push'}</button>})}
 const wired:Record<string,Spec>={gap:{...lookup.light,id:'gap',layout:'light',label:'Gap'},pushy,draft:lamp,lost:{...lookup.slider,id:'lost',layout:'slider',label:'Lost'},tall:lookup.power}
-const line=new Bus({gap:{on:true},pushy:seed.toggle,draft:seed.light,lost:seed.slider,tall:seed.power},(id,s,a,x)=>reduce(wired[id],s,a,x))
+const line=new Bus({gap:{on:true},pushy:seed.toggle,draft:seed.light,lost:seed.slider,tall:seed.power},(id,s,a,x)=>reduce(wired[id],s,a,x,{partial:true}))
+// An own card that keeps `set` from an earlier drawing, a dial without a target, and a view that opens without a keypad.
+const kept:Spec={...pushy,id:'kept',render:({set})=>{(window as any).keep??=set;return{glance:'',main:null}}}
+const {target:_,...noTarget}=seed.thermostat
+const open:GatewayAccess={openView:async()=>({revision:1,at:new Date().toISOString(),state:seed.camera}),send:async()=>null}
 const cut=Object.assign(Object.create(line) as Bus,{subscribe(id:string,data:Parameters<Bus['subscribe']>[1],fail?:Parameters<Bus['subscribe']>[2]){const stop=line.subscribe(id,data,fail);const timer=setTimeout(()=>fail?.(new Error('The line went dead.')),50);return()=>{clearTimeout(timer);stop()}}})
 function Wired(){
   const [frozen,freeze]=useState(false);Object.assign(window,{freeze:()=>freeze(true)})
@@ -53,6 +57,9 @@ function Wired(){
     <div data-door="lost"><ConnectedCard spec={wired.lost} entityId="lost" transport={cut} size={size} reading={reading} details={details}/></div>
     <div data-door="tall" style={{height:480}}><ConnectedCard spec={wired.tall} entityId="tall" transport={line} size={size} fill reading={reading}/></div>
     <div data-door="plain" style={{height:480}}><HubCard spec={lookup.camera} state={seed.camera} size={size} send={()=>{}} fill/></div>
+    <div data-door="kept"><HubCard spec={kept} state={seed.toggle} size={size} send={(a,x)=>{sent.push(['kept',x])}} readOnly={frozen}/></div>
+    <div data-door="dial"><HubCard spec={lookup.thermostat} state={noTarget} size={size} send={(a,x)=>{sent.push(['dial',x])}}/></div>
+    <div data-door="vault"><ConnectedCard spec={lookup.camera} entityId="vault" transport={line} access={open} secure size={size} details={{label:'Details',open:()=>opened.push('vault')}}/></div>
     <div data-door="low" style={{height:20}}><HubCard spec={lookup.power} state={seed.power} size={size} send={()=>{}} fill/></div>
   </div></RelayRoot>
 }

@@ -1,3 +1,4 @@
+import { assertSecurePage } from './secure-page.ts'
 import { HttpTransport, TransportError, type Command, type Snapshot } from './transport.ts'
 
 /** A protected request can finish without an operation when the user closes the prompt. */
@@ -52,7 +53,8 @@ export class HttpGatewayAccess implements GatewayAccess {
     this.options = { ...options, cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' }
   }
 
-  openView(entityId: string, signal: AbortSignal): Promise<Snapshot | null> {
+  async openView(entityId: string, signal: AbortSignal): Promise<Snapshot | null> {
+    assertSecurePage()
     // No entity revision is available before the protected read.
     const intent = { action: 'readSnapshot', args: {}, expectedRevision: 0, requestId: crypto.randomUUID() }
     return this.exchange(entityId, intent, signal, true)
@@ -65,6 +67,7 @@ export class HttpGatewayAccess implements GatewayAccess {
 
   private async exchange(entityId: string, command: Command, signal: AbortSignal, read: boolean): Promise<Snapshot | null> {
     signal.throwIfAborted()
+    assertSecurePage()
     if (!entityId.trim() || entityId === '.' || entityId === '..') throw new TypeError('Invalid entity ID')
     // Separate copies keep prompt edits from modifying the command.
     const { action, args, expectedRevision, requestId } = command
