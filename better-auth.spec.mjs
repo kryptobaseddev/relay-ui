@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as sleep } from 'node:timers/promises'
+import Client from 'better-sqlite3'
 import { betterAuth } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { createAuthClient } from 'better-auth/client'
@@ -12,8 +14,10 @@ import { admin, bearer, organization } from 'better-auth/plugins'
 import { HttpGatewayAccess, HttpTransport } from '@kryptobaseddev/relay-ui'
 import { betterAuthPinStore, CommandRefused, relayPin } from '@kryptobaseddev/relay-ui/better-auth'
 import { relayPinClient } from '@kryptobaseddev/relay-ui/better-auth/client'
+import { createPins } from '@kryptobaseddev/relay-ui/server'
 import { checkPinStore } from '@kryptobaseddev/relay-ui/server/testing'
 import { isPerson, startHost } from './examples/better-auth-host.mjs'
+import { sqlitePinStore } from './examples/sqlite-store.mjs'
 
 const PIN = '048213', WRONG = '999999', secret = 'test secret for these checks only, 40 ch'
 const door = 'door/front'
@@ -99,6 +103,41 @@ const code = (reply, status, name) => { assert.equal(reply.status, status, JSON.
   const other = await startHost({ secret })
   await checkPinStore(betterAuthPinStore((await other.auth.$context).adapter))
   await other.stop()
+}
+
+// Anyone can make Better Auth roll back, with a sign-up that is refused. Wrong PINs must count all the same.
+for (const shared of [true, false]) {
+  const db = new Client(':memory:')
+  const auth = betterAuth({
+    secret, baseURL: 'http://127.0.0.1', telemetry: { enabled: false }, database: db, emailAndPassword: { enabled: true }, logger: { disabled: true },
+    databaseHooks: { user: { create: { before: async () => { await sleep(5); return false } } } },
+  })
+  await (await auth.$context).runMigrations()
+  const pins = createPins({
+    store: sqlitePinStore(shared ? db : new Client(':memory:')), secret, rate: { session: 1e6, person: 1e6, organization: 1e6 },
+    member: async (_org, userId) => ({ memberId: 'm-' + userId, role: 'owner', name: userId }), entity: async (_org, id) => ({ id }),
+  })
+  const actor = { organizationId: 'home', userId: 'ann', role: 'owner', memberId: 'm-ann', sessionId: 's', signedInAt: Date.now(), person: true }
+  await pins.enroll(actor, { userId: 'bo', pin: PIN })
+  let going = true, refused = 0, overlaps = 0
+  const signUps = (async () => {
+    for (let n = 0; going; n++) await auth.api.signUpEmail({ body: { email: 'x' + n + '@example.test', password: 'a long test password', name: 'x' } }).catch(() => { refused++ })
+  })()
+  let looked = 0, locked = 0, errors = 0
+  for (let n = 0; n < 40; n++) {
+    await sleep(n % 7)
+    if (db.inTransaction) overlaps++
+    try {
+      const { lockedUntil } = await pins.verify(actor, { entityId: 'door', userId: 'bo', pin: WRONG, command: { action: 'setLocked', args: { locked: false }, expectedRevision: 1, requestId: 'n' + n } })
+      if (lockedUntil) locked++; else looked++
+    } catch (error) { assert.match(error.message, /connection of its own/); errors++ }
+  }
+  going = false
+  await signUps
+  assert.ok(refused > 0 && overlaps > 0, 'the test did overlap')
+  assert.ok(looked <= 2, looked + ' wrong PINs without a lockout')
+  if (!shared) assert.deepEqual([looked, locked, errors], [2, 38, 0])
+  db.close()
 }
 
 const ann = await browser('ann'), bo = await browser('bo'), dee = await browser('dee')

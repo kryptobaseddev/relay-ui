@@ -58,6 +58,24 @@ const client = new Client(':memory:')
 await checkPinStore(sqlitePinStore(client, work => client.transaction(work)()))
 const orm = drizzle(new Client(':memory:'))
 await checkPinStore(sqlitePinStore(orm.$client, work => orm.transaction(work)))
+for (const db of [new DatabaseSync(':memory:'), new Client(':memory:')]) {
+  // On a connection where someone else has a transaction open, a rollback would take the count of wrong tries with it.
+  const store = sqlitePinStore(db), t = setup({ store }), shared = /connection of its own/
+  await t.pins.enroll(t.actor(), { userId: 'bo', pin: PIN })
+  const command = unlock(), { grant } = await check(t, PIN, { command })
+  const before = [await store.profiles('home'), db.prepare('SELECT * FROM relay_pin_counter').all(), db.prepare('SELECT * FROM relay_pin_grant').all()]
+  db.exec('BEGIN')
+  assert.throws(() => sqlitePinStore(db), shared)
+  for (const [name, ...input] of [['saveProfile', { ...before[0][0], rev: 2 }], ['saveCounter', { slot: 'x', rev: 1 }], ['addGrant', {}], ['takeGrant', before[2][0].slot], ['addCommand', {}],
+    ['finishCommand', 'x', 'done', 1], ['dropCounters', 'x'], ['dropGrants', 'home', 'bo'], ['saveSetting', {}], ['addEvent', {}], ['purge', 9e15, 9e15]]) await assert.rejects(store[name](...input), shared, name)
+  for (const pin of [WRONG, PIN]) await assert.rejects(check(t, pin), shared, 'no answer about a PIN that was not counted')
+  await assert.rejects(send(t, { command, grant }), shared)
+  assert.equal(t.calls, undefined, 'the device was not called')
+  db.exec('ROLLBACK')
+  assert.deepEqual([await store.profiles('home'), db.prepare('SELECT * FROM relay_pin_counter').all(), db.prepare('SELECT * FROM relay_pin_grant').all()], before)
+  assert.equal(await send(t, { command, grant }), 'bo', 'the grant still works afterwards')
+}
+assert.throws(() => sqlitePinStore({ exec() {}, prepare() {} }), /inTransaction/)
 { // The contract notices a store that reads first and writes later.
   const slow = memoryPinStore(), save = slow.saveCounter, seen = new Map()
   slow.saveCounter = async row => { const fits = (seen.get(row.slot) ?? 0) === row.rev - 1; await null; if (fits) seen.set(row.slot, row.rev); await save(row); return fits }
@@ -483,9 +501,10 @@ for (const kind of ['memory', 'sqlite']) { // 50 at once, over sessions, never m
   await t.pins.resetLockout(t.actor(), { userId: 'bo' })
   assert.equal((await check(t)).grant, undefined, 'a reset is not enough')
 
-  // A fresh sign-in of that person sets a new one, and the count starts over.
-  await assert.rejects(t.pins.changeOwn(t.actor('bo', { signedInAt: t.now() - 600_000 }), { pin: '654321' }), code(403, 'NOT_FRESH'))
-  assert.deepEqual(await t.pins.changeOwn(t.actor('bo'), { pin: '654321' }), { ok: true })
+  // Only an owner gives a new one. On a shared screen, a fresh sign-in could be used by the person who guessed. The count starts over.
+  for (const input of [{ pin: '654321' }, { current: PIN, pin: '654321' }]) await assert.rejects(t.pins.changeOwn(t.actor('bo'), input), code(409, 'CONFLICT'))
+  await assert.rejects(t.pins.change(t.actor(), { userId: 'bo', pin: '654321' }), code(409, 'CONFLICT'))
+  await t.pins.enroll(t.actor(), { userId: 'bo', pin: '654321' })
   await t.pins.resetLockout(t.actor(), { userId: 'bo' })
   assert.equal((await check(t, WRONG)).remaining, 2)
   assert.ok((await check(t, '654321')).grant)

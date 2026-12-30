@@ -269,7 +269,7 @@ export function relayPin(options: RelayPinOptions) {
       relayPinRead: createAuthEndpoint('/relay-pin/entities/:id', get(),
         ctx => run(ctx, async (who, request, context) =>
           options.read(await pins.read(who, { entityId: entityOf(context), grant: request.headers.get('x-relay-grant') })))),
-      relayPinChangeOwn: createAuthEndpoint('/relay-pin/change-own', post<{ current?: string; pin: string }>(),
+      relayPinChangeOwn: createAuthEndpoint('/relay-pin/change-own', post<{ current: string; pin: string }>(),
         ctx => run(ctx, async (who, request, context) => {
           const result = await pins.changeOwn(who, await readBody(request))
           if (!('ok' in result)) context.setStatus(result.lockedUntil ? 429 : 403)

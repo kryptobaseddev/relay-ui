@@ -349,7 +349,9 @@ export function createPins(options: PinOptions) {
       await store.saveSetting({ slot: await settingSlot(actor.organizationId, 'unknown'), organizationId: actor.organizationId, value: String(at) })
       return
     }
+    folded.delete(name)
     folded.set(name, at)
+    if (folded.size > ghostLimit) folded.delete(folded.keys().next().value!)
     await log(actor, 'unknown-person', { ...about, userId: '' })
   }
 
@@ -489,10 +491,10 @@ export function createPins(options: PinOptions) {
     change: (actor: PinActor, input: { userId: string; pin: string }) => setPin(actor, input, true),
 
     /**
-     * People change their own PIN with the current one. After too many wrong tries switched it off, a
-     * fresh sign-in is enough. A PIN the owner disabled stays off. The lockout stays as it is.
+     * People change their own PIN with the current one. A PIN that is off stays off, also after too many
+     * wrong tries: only an owner gives a new one. The lockout stays as it is.
      */
-    async changeOwn(actor: PinActor, input: { current?: string; pin: string }): Promise<{ ok: true } | PinDenied> {
+    async changeOwn(actor: PinActor, input: { current: string; pin: string }): Promise<{ ok: true } | PinDenied> {
       person(actor)
       if (options.ownChange === false) throw new PinError(403, 'NOT_ALLOWED', 'Ask an owner to change your PIN.')
       justSignedIn(actor)
@@ -500,17 +502,14 @@ export function createPins(options: PinOptions) {
       const { organizationId, userId, memberId } = actor
       const pin = pinText(input?.pin)
       const slot = await personSlot(organizationId, userId)
-      let old = await store.profile(slot)
-      if (!old || old.state === 'off' || old.memberId !== memberId) throw new PinError(409, 'CONFLICT', 'You have no PIN. Ask an owner.')
-      if (old.state === 'on') {
-        const current = pinText(input.current)
-        const until = tooMany(actor)
-        if (until) return { remaining: 0, lockedUntil: until }
-        const result = await tryPin(actor, userId, current, {}, async profile => profile.memberId === memberId ? member(organizationId, userId) : null)
-        if (!('profile' in result)) return result
-        old = result.profile
-      }
-      await savePin(organizationId, userId, memberId, pin, old)
+      const old = await store.profile(slot)
+      if (!old || old.state !== 'on' || old.memberId !== memberId) throw new PinError(409, 'CONFLICT', 'You have no PIN. Ask an owner.')
+      const current = pinText(input.current)
+      const until = tooMany(actor)
+      if (until) return { remaining: 0, lockedUntil: until }
+      const result = await tryPin(actor, userId, current, {}, async profile => profile.memberId === memberId ? member(organizationId, userId) : null)
+      if (!('profile' in result)) return result
+      await savePin(organizationId, userId, memberId, pin, result.profile)
       await count(store, slot, row => row && { ...row, total: 0 })
       await log(actor, 'changed-own', { userId })
       return { ok: true }

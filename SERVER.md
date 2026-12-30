@@ -96,8 +96,8 @@ const snapshot = await pins.run(actor, { entityId, command, grant },       // ev
 ## The rules
 
 - **Storage.** A PIN goes through HMAC-SHA-256 with your secret, then PBKDF2-HMAC-SHA-256 with 600,000 rounds and a random salt per PIN. PBKDF2 is the only slow hash that every Web Crypto has, so nothing has to be installed. 600,000 is the number OWASP advises. Four digits have 10,000 possibilities, so with the database **and** the secret every PIN can be found. Keep the secret out of the database and its backups. A new secret makes all PINs useless, and an owner must set new ones.
-- **Tries.** A try is counted before the PIN is looked at, and saved. After 3 failures (1 to 10) the signed-in person who tried waits 30 seconds (1 to 3,600) for that PIN, on all their screens. The wait doubles with every further lockout, up to an hour. After 5 times as many failures by everyone together, the PIN waits for everyone. So one member cannot keep the owner out, but several together can for a while. A right PIN clears the failures and takes one step off. After 7 quiet days it starts over.
-- **Switched off.** Wrong tries are also added up since the PIN was set. A right PIN and a reset do not clear that total. At 50 the PIN is switched off and its grants end. The owner gives a new one, or the person sets one after a fresh sign-in.
+- **Tries.** A try is counted before the PIN is looked at, and saved. After 3 failures (1 to 10) the signed-in person who tried waits 30 seconds (1 to 3,600) for that PIN, on all their screens. The wait doubles with every further lockout, up to an hour. After 5 times as many failures by everyone together, the PIN waits for everyone. So one member cannot quickly keep the owner out. Several together can, and one alone can make the owner wait 30 seconds to 2 minutes after hours of trying. A right PIN clears the failures and takes one step off. After 7 quiet days it starts over.
+- **Switched off.** Wrong tries are also added up since the PIN was set. A right PIN and a reset do not clear that total. At 50 the PIN is switched off and its grants end. One member who keeps trying gets there in about 10 hours, eight members in 5 minutes. Only an owner gives a new PIN, with `enroll` after a fresh sign-in. `change` and `reset-lockout` do not switch it on again. After a new PIN the same can start over, so look in the history who it was.
 - **Too many requests.** On top of that a session, a person and an organization have a limit in 10 seconds, whatever the spelling of the address. Two PINs are hashed at the same time, and further requests get 429 at once. These two live in the memory of one process, so each process has its own.
 - **Your own PIN.** People change it with the current PIN, which counts as a try, and a sign-in from the last 10 minutes. Grants end and a lockout stays. Making the first PIN stays with the owner.
 - **Length.** Offer 6 digits first, `defaultPinLength`. 4 and 8 work too.
@@ -145,7 +145,7 @@ Throw `CommandRefused` only when the device certainly did nothing. On 504 the ca
 
 - Refuse a stale revision with `CommandRefused`, in one step with the change.
 - Protect every other way to the same device: event streams, camera pictures, other routes, automations. `pins.protection(organizationId, entityId)` tells whether an entity is protected.
-- Command records stay in `relayPinCommand`. Deleting an old one lets its request ID run again.
+- Command records stay in `relayPinCommand`. Deleting an old one lets its request ID run again. Commands to open entities have no limit and leave a record each time, so limit those requests yourself and delete old records when they can no longer be repeated.
 
 ## Your own store
 
@@ -169,17 +169,20 @@ Before the first PIN is set, checked or used, `createPins` makes a step fail hal
 
 ### better-sqlite3, and Drizzle on it
 
-better-sqlite3 cannot wait inside a transaction, and the adapters of Better Auth do. With `drizzleAdapter` on better-sqlite3 the plugin's own tables are therefore refused, with `transaction` on or off. Give the plugin a store that does not wait. `examples/sqlite-store.mjs` is one, and it is in the package folder too. Copy it into your project:
+better-sqlite3 cannot wait inside a transaction, and the adapters of Better Auth do. With `drizzleAdapter` on better-sqlite3 the plugin's own tables are therefore refused, with `transaction` on or off. Give the plugin a store that does not wait. `examples/sqlite-store.mjs` is one, and it is in the package folder too. Copy it into your project and give it **a connection that nothing else uses**, best with a file of its own:
 
 ```ts
 import { sqlitePinStore } from './sqlite-store.mjs'
 
-relayPin({ store: sqlitePinStore(db.$client, work => db.transaction(work)), ... }) // drizzle on better-sqlite3
-relayPin({ store: sqlitePinStore(db, work => db.transaction(work)()), ... })       // better-sqlite3
-relayPin({ store: sqlitePinStore(db), ... })                                       // node:sqlite
+relayPin({ store: sqlitePinStore(new Database('pins.db')), ... })     // better-sqlite3, also next to Drizzle
+relayPin({ store: sqlitePinStore(new DatabaseSync('pins.db')), ... }) // node:sqlite
 ```
 
-It makes its own tables, `relay_pin_*`. The tests run `checkPinStore` on all three.
+Do not give it the connection that Better Auth or your app uses. Better Auth keeps transactions open there. When one rolls back, and a refused sign-up is enough for that, the count of a wrong PIN would go with it. The store refuses to write while someone else's transaction is open, so on a shared connection PIN checks fail with an error at such moments. In the same file, a second connection waits while the first one writes, and that wait stops the whole process. Add the PIN file to your backups.
+
+If you write your own store, keep to the same rule: a saved count must never depend on someone else's transaction. `checkPinStore` cannot see this.
+
+The store makes its own tables, `relay_pin_*`. The tests run `checkPinStore` on both drivers and on Drizzle.
 
 ## What a PIN does not protect against
 
