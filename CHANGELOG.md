@@ -17,6 +17,7 @@ Cards can now show a home as it is known: read only, with gaps, and with the age
 - On touch screens every slider, list, round button, colour dot, switch and segment reacts on at least 44 px, and no two areas overlap. On cards narrower than about 330 px the light card shows four or five colours and the free choice, instead of all six.
 - PINs need a page over HTTPS or on localhost. `ConnectedCard` with `secure`, also with an access adapter of your own, and `HttpGatewayAccess` refuse before any keypad or request and say why. In 1.3 most of this failed there with a technical error, because browsers have no `crypto.randomUUID` on plain HTTP. One way did work and is now refused: calling `HttpGatewayAccess.send` yourself with a request ID of your own.
 - `requestPin` and `enrollPin`, called by your own code on a plain HTTP page, still work and now write one warning to the console. Relay 2.0 will refuse them.
+- Cards that leave out a field now accept changes to their other fields, and changing one field no longer changes a field the card does not have.
 - With a built-in layout, `ConnectedCard` shows a snapshot with missing fields instead of an error.
 
 ## 1.3.0 · 2026-12-29

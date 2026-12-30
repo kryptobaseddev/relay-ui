@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {dirname,join} from 'node:path'
+import {expected,neutral} from './tests/changed-since-1.3.0.mjs'
 import {createElement as h} from 'react'
 import {renderToStaticMarkup as html} from 'react-dom/server'
 import {HubCard,RelayRoot,PinHost,HttpGatewayAccess,cards,lookup,seed,sizes,validate,reduce,requestId,nextStep,nearestStep,settles,protectsView,TransportError} from '@kryptobaseddev/relay-ui'
@@ -168,16 +169,15 @@ for(const c of cards)for(const key of Object.keys(c.fields))for(const size of ['
   if(key in state)continue
   if(/--relay-accent:var\(--relay-dim\)/.test(bare(c,state,size)))assert.ok(words(bare(c,state,size)).includes('Unknown'),c.id+' '+size+' is grey without '+key+' and does not say why')
 }
-// An own card can reuse a layout without one of its fields. That field is not unknown: the card does not have it, and draws as it did in 1.3.0.
+// An own card can reuse a layout without one of its fields. It draws what 1.3.0 drew, except for the changes listed with their reasons in tests/changed-since-1.3.0.mjs.
 {
-  // The words of 1.3.0 where it drew any. Left out: crashes, "undefined", units and labels without a value, and a lock button that could only fail.
-  const drawn=JSON.parse(readFileSync('tests/drawn-by-1.3.0.json','utf8')),plain=markup=>markup.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
+  const drawn=expected(JSON.parse(readFileSync('tests/drawn-by-1.3.0.json','utf8'))),plain=markup=>markup.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()
   const wrong=[]
   for(const [name,text] of Object.entries(drawn)){
     const [id,key,size]=name.split(' '),{[key]:_,...fields}=lookup[id].fields,spec={...lookup[id],id:'own',layout:id,fields}
     try{
-      const out=bare(spec,without(id,key),size);if(plain(out)!==text)wrong.push(name+'\n  1.3.0: '+text+'\n  now:   '+plain(out))
-      if(out.includes('--relay-accent:var(--relay-dim)'))wrong.push(name+' is grey')
+      const out=bare(spec,without(id,key),size);if(plain(out)!==text)wrong.push(name+'\n  expected: '+text+'\n  now:   '+plain(out))
+      if(out.includes('--relay-accent:var(--relay-dim)')!==neutral.includes(id+' '+key))wrong.push(name+' has the wrong colour')
       bare(spec,without(id,key),size,{readOnly:true})
     }catch(error){wrong.push(name+' '+error.message)}
   }
@@ -185,7 +185,8 @@ for(const c of cards)for(const key of Object.keys(c.fields))for(const size of ['
 }
 // Without a field the card leaves its row out, at every size. Only the value that a layout is about has to be there.
 const about={power:['history'],traffic:['down'],latency:['history'],thermal:['history'],storage:['capacity'],player:['track'],download:['progress'],backup:['progress'],alarm:['mode'],cpu:['cores'],switch:['ports'],raid:['health'],
-  humidity:['value'],air:['value'],scenes:['scene'],solar:['hourly'],battery:['level'],volumes:['usage'],toggle:['on'],wifi:['on'],volume:['volume'],slider:['value'],counter:['value'],number:['value'],tabs:['mode'],memory:['used','total']}
+  humidity:['value'],air:['value'],scenes:['scene'],solar:['hourly'],battery:['level'],volumes:['usage'],toggle:['on'],volume:['volume'],slider:['value'],counter:['value'],number:['value'],tabs:['mode'],memory:['used','total'],
+  lock:['locked'],contact:['open'],motion:['detected'],router:['online'],camera:['motion'],wifi:['on','isolated']}
 const having=(id,keep)=>({...lookup[id],id:'own',layout:id,fields:Object.fromEntries(Object.entries(lookup[id].fields).filter(([key])=>keep(key)))})
 const only=(id,keep)=>Object.fromEntries(Object.entries(seed[id]).filter(([key])=>keep(key)))
 {
@@ -223,6 +224,19 @@ assert.match(words(bare(thermostat,{...without('thermostat','target'),mode:'Heat
 for(const [key,name] of [['channel','Channel'],['type','Type'],['location','Location']]){
   const text=words(bare(lookup.toggle,without('toggle',key),'Large',{readOnly:true}))
   assert.equal(text.split('Unknown').length,text.split(name+' Unknown').length,text)
+}
+// The main value that a card leaves out is said to be unknown, with the neutral look and without a picture of a state.
+for(const [id,key,claims] of [['lock','locked',/Locked|Unlocked/],['contact','open',/Open|Closed/],['motion','detected',/Clear|\bMotion\b/],['router','online',/Online|Offline/]])for(const size of sizes)for(const readOnly of [false,true]){
+  const out=bare(having(id,k=>k!==key),only(id,k=>k!==key),size,{readOnly}),text=words(out)
+  assert.ok(text.includes('Unknown')&&!claims.test(text.replace(lookup[id].label,'')),id+' '+size+': '+text)
+  assert.match(out,/--relay-accent:var\(--relay-dim\)/)
+}
+assert.equal(bare(having('lock',k=>k!=='locked'),{},'Small').match(/<span class="token">.*?<\/span>/)[0],bare(lookup.lock,{},'Small').match(/<span class="token">.*?<\/span>/)[0])
+// A camera without a privacy field shows its picture, but never while the state says that it is private.
+for(const size of ['Compact','Medium','Large']){
+  const spec=having('camera',k=>k!=='privacy'),state={...only('camera',k=>k!=='privacy'),frame:'/porch.jpg'}
+  assert.ok(bare(spec,state,size).includes('/porch.jpg'))
+  for(const readOnly of [false,true]){const out=bare(spec,{...state,privacy:true},size,{readOnly});assert.ok(!/porch\.jpg|LIVE/.test(out)&&out.includes('Privacy on'))}
 }
 // The rest of the second review.
 assert.ok(words(bare(lookup.volume,without('volume','muted'),'Small')).includes('Mute Unknown'))

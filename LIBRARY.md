@@ -62,7 +62,7 @@ A card with `reading` or `details` is 32 to 48 px taller, so its content keeps i
   <HubCard spec={lamp} state={{ on: true }} size="Compact" send={send} />
   ```
 
-  Keep the value that the layout is about, such as the history of a chart or the level of a battery.
+  Keep the value that the layout is about, such as the history of a chart or the level of a battery. Without it the card says "Unknown". Camera motion and guest network isolation say so too.
 - A device that is known to be on says "On", also when its brightness, speed or load is not known.
 - `HubCard` accepts gaps. `ConnectedCard` accepts them for the built-in layouts. A card with its own `render` shows an error instead, and `render` is not called, until you set `partialState: true` on the card. Its `render` must then handle a missing field.
 - `validate` and `reduce` ask for every field, as in 1.3. Pass `{ partial: true }` as the last argument to allow gaps. `reduce` then refuses the changes above and does not fill the gaps.

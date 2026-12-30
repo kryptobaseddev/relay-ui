@@ -7,14 +7,14 @@ import type {State} from './transport'
 const minutes=(t:number)=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
 const palette=['#ffbd60','#ffe7b5','#fcfcf5','#89c6ff','#b299ff','#ff92ad']
 const modes:Record<string,string>={Cool:'snow',Heat:'fire',Auto:'fan',Off:'power'}
-/** The main values of a card. Without them its icon and colour would claim something. */
+/** The main values of a card. Without them its icon and colour would claim something. With a question mark, a card may leave the field out. */
 const states:Record<string,string[]>={
- lock:['locked'],alarm:['mode'],router:['online'],contact:['open'],motion:['detected'],battery:['level'],raid:['health'],switch:['ports'],camera:['privacy'],
- light:['on'],fan:['on'],source:['on'],warmth:['on'],outlet:['on'],toggle:['on'],wifi:['on'],air:['value'],humidity:['value','low','high'],request:['decision'],
- queue:['running'],download:['running','progress'],backup:['running','progress'],thermostat:['mode'],tabs:['mode'],scenes:['scene'],
- player:['track','playing'],volume:['volume','muted'],slider:['value'],counter:['value'],number:['value'],logs:['first'],
- power:['history'],latency:['history'],thermal:['history'],traffic:['down','up'],solar:['hourly'],cpu:['cores'],
- storage:['media','backups','other','capacity'],volumes:['usage'],memory:['used','total']
+ lock:['locked'],alarm:['mode'],router:['online'],contact:['open'],motion:['detected'],battery:['level'],raid:['health'],switch:['ports'],camera:['privacy?'],
+ light:['on?'],fan:['on?'],source:['on?'],warmth:['on?'],outlet:['on?'],toggle:['on'],wifi:['on'],air:['value'],humidity:['value','low?','high?'],request:['decision?'],
+ queue:['running?'],download:['running?','progress'],backup:['running?','progress'],thermostat:['mode?'],tabs:['mode'],scenes:['scene'],
+ player:['track','playing?'],volume:['volume','muted?'],slider:['value'],counter:['value'],number:['value'],logs:['first?'],
+ power:['history'],latency:['history'],thermal:['history'],traffic:['down','up?'],solar:['hourly'],cpu:['cores'],
+ storage:['media?','backups?','other?','capacity'],volumes:['usage'],memory:['used','total']
 }
 const css=(v:Record<string,string|number>)=>v as CSSProperties
 function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:number)=>void;min?:number;max?:number;step?:number;unit?:string;label:string}){
@@ -48,7 +48,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  // A field that the card does not have is not unknown. An own card can leave one out of a layout.
  const has=(k:string)=>Object.hasOwn(c.fields,k),gap=(k:string)=>has(k)&&!known(k)
  const n=(k:string)=>known(k)?Number(s[k]):NaN,str=(k:string)=>has(k)||known(k)?say(s[k]):'',arr=(k:string)=>(s[k]??[]) as number[]
- const is=(k:string,yes:string,no:string)=>gap(k)?'Unknown':s[k]?yes:no
+ const is=(k:string,yes:string,no:string)=>known(k)||(k==='running'&&!has(k))?(s[k]?yes:no):'Unknown'
  const tell=(k:string,name:string,text:string)=>gap(k)?name+' Unknown':known(k)||!text.includes('undefined')?text:''
  // The latest value, for an own card that kept `set` from an earlier drawing.
  const closed=useRef(readOnly);closed.current=readOnly
@@ -56,7 +56,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
  const live=(k:string,v?:State[string])=>!readOnly&&canSet(c,s,k,v)
  const set=(k:string,v:State[string])=>{if(!closed.current&&(c.render||canSet(c,s,k,v)))send(c.fields[k].write!,{[k]:v})}
  // A card whose state is unknown takes no colour that could mean one.
- const told=states[id],unsure=!c.render&&(told??(['task','health'].includes(id)?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):[])).some(gap)
+ const told=states[id],unsure=!c.render&&(told??(['task','health'].includes(id)?Object.keys(c.fields).filter(k=>typeof c.fields[k].initial==='boolean'):[])).some(k=>k.endsWith('?')?gap(k.slice(0,-1)):!known(k))
  const accent=unsure?'var(--relay-dim)':id==='light'&&s.on&&known('color')?str('color'):id==='thermostat'&&s.mode==='Heat'?'#ff9b66':c.accent
  const btn=(icon:string,label:string,act:()=>void,cls='',disabled=false)=><button type="button" className={'ib '+cls} aria-label={label} title={label} onClick={act} disabled={disabled}><Icon name={icon} size={20}/></button>
  // A switch states the opposite of now, so it needs to know what now is.
@@ -122,7 +122,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    break
  }
  case 'camera':{
-   const open=s.privacy===false||!has('privacy') // Unknown privacy hides the picture too.
+   const open=s.privacy===false||(!has('privacy')&&!known('privacy')) // Unknown privacy hides the picture too.
    const picture=known('frame')?artwork?.[str('frame')]??(str('frame').startsWith('/')?str('frame'):undefined):undefined
    glance=<small>{tell('privacy','Privacy',s.privacy?'Private':'Camera on')}</small>
    top=sw('privacy')
@@ -131,7 +131,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
     {open&&wire&&<span className="placeholder">Camera frame</span>}
     {!open?<span className="row"><Icon name={known('privacy')?'lock':'more'}/>{tell('privacy','Privacy','Privacy on')}</span>:(picture||wire)&&<span className="live"><i/> LIVE</span>}
     <div className="spread feedFoot"><strong className="row"><Icon name="camera"/>{c.label}</strong><div className="row">{live('privacy')&&btn(s.privacy?'unlock':'lock',s.privacy?'Show camera':'Enable privacy',()=>set('privacy',!s.privacy))}{inspect&&btn('expand','Inspect camera',inspect)}</div></div></div>
-   extra=detail(str('resolution'),tell('motion','Motion',s.motion?'Motion detected':'No motion'))
+   extra=detail(str('resolution'),known('motion')?(s.motion?'Motion detected':'No motion'):'Motion Unknown')
    break
  }
  case 'storage':{
@@ -249,7 +249,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    glance=!plug?metric(toggleState):s.on===false&&has('load')?metric(0,'W'):known('load')&&!gap('on')?metric(n('load'),'W'):power('load','Load','')
    main=<>{glance}<small>{plug?tell('today','Today',s.today+' kWh today'):wifi?tell('ssid','Network',str('ssid')):tell('channel','Channel',str('channel'))}</small>
     {full&&row&&<div className="row"><Icon name={c.icon} size={17}/>{row}</div>}</>
-   extra=plug?detail(tell('area','Location',str('area')),tell('rating','Rating',str('rating'))):wifi?detail(tell('band','Band',str('band')),tell('isolated','Isolation',s.isolated?'Isolated':'Shared')):detail(tell('location','Location',str('location')),tell('channel','Channel',str('channel')))
+   extra=plug?detail(tell('area','Location',str('area')),tell('rating','Rating',str('rating'))):wifi?detail(tell('band','Band',str('band')),known('isolated')?(s.isolated?'Isolated':'Shared'):'Isolation Unknown'):detail(tell('location','Location',str('location')),tell('channel','Channel',str('channel')))
    break
  }
  case 'volumes':{

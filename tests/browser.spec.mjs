@@ -1,5 +1,6 @@
 // Drives the built library in real browsers. Run after "npm run build:lib".
 import {build} from 'esbuild'
+import {expected} from './changed-since-1.3.0.mjs'
 import {createRequire} from 'node:module'
 import {readFileSync as read,writeFileSync,mkdirSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -165,8 +166,8 @@ for(const engine of (process.env.BROWSERS??'chromium,webkit').split(',')){
     }catch(e){ok(name+' run',false,String(e).slice(0,600))}
     await context.close()
   }
-  { // A connected card that reuses a layout without one of its fields draws what 1.3.0 drew.
-    const p=await browser.newPage(),drawn=JSON.parse(read('tests/drawn-by-1.3.0.json','utf8'))
+  { // A connected card that reuses a layout without one of its fields draws what 1.3.0 drew, except for the listed changes.
+    const p=await browser.newPage(),drawn=expected(JSON.parse(read('tests/drawn-by-1.3.0.json','utf8')))
     await p.goto(page('both','?fewer&size=Medium'));await p.waitForSelector('[data-fewer] .card')
     const now=await p.evaluate(()=>Object.fromEntries([...document.querySelectorAll('[data-fewer]')].map(e=>[e.dataset.fewer,e.innerHTML.replace(/<select.*?<\/select>/gs,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()])))
     const wrong=Object.entries(drawn).filter(([name])=>name.endsWith(' Medium')).filter(([name,text])=>now[name.replace(' Medium','')]!==text).map(([name])=>name+': '+now[name.replace(' Medium','')])
