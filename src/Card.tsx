@@ -12,7 +12,7 @@ function Numeric({value,send,min,max,step,unit,label}:{value:number;send:(n:numb
  const shown=missing(value)?'':String(value)
  const [draft,set]=useState(shown)
  useEffect(()=>set(shown),[shown])
- return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required placeholder="Unknown" aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
+ return <form className="numeric row" onSubmit={e=>{e.preventDefault();send(+draft)}}><input type="number" min={min} max={max} step={step} required placeholder={shown?undefined:'Unknown'} aria-label={label} value={draft} onChange={e=>set(e.target.value)}/><small>{unit}</small><button type="submit" className="btn">Apply</button></form>
 }
 export type CardProps={spec:Spec;size:Size;pinGuarded?:boolean;state:State;send:(action:string,args:State)=>void;wire?:boolean;inspect?:()=>void;
  /** Image addresses by track, request title or camera frame. Anything missing shows an icon. */
@@ -166,7 +166,7 @@ export function HubCard({spec:c,size,state,send,wire,inspect,pinGuarded,artwork,
    glance=metric(solar?(v.length?round(sum(v)):NaN):avg(v),solar?'kWh':'%')
    top=!small&&<small>{solar?'Today':v.length?v.length+' cores':'Cores Unknown'}</small>
    main=<>{glance}<Bars values={v} solar={solar} compact={compact}/></>
-   extra=solar?detail('Peak '+say(Math.max(...v),' kWh'),tell('panels','Panels',s.panels+' panels')):detail('Clock '+say(s.clock,' GHz'),'Temp '+say(s.temp,'°C'))
+   extra=solar?detail('Peak '+say(Math.max(...v),' kWh'),tell('panels','Panels',s.panels+' panels')):detail(tell('clock','Clock',s.clock+' GHz'),tell('temp','Temperature',s.temp+'°C'))
    break
  }
  case 'switch':case 'raid':{

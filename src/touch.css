@@ -40,6 +40,8 @@
 .card .dial .gone{font-size:1.35rem;letter-spacing:-.02em;padding:0}
 .card .pill.gone{color:var(--relay-muted);background:var(--relay-control)}
 .card header small{white-space:nowrap;flex:none}
+.card .details .row small{flex:none}
+@container(max-width:264px){.card .details.spread>small{white-space:normal}}
 /* Read only: values, and nothing that looks as if it could be pressed. */
 .card.readonly:hover{border-color:var(--relay-border)}
 .card.readonly:hover .token{transform:none}

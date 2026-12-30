@@ -1,5 +1,22 @@
 # Relay release notes
 
+## 1.4.0 · 2026-12-29
+
+Cards can now show a home as it is known: read only, with gaps, and with the age of each reading. All of it is optional; an app on 1.3 needs no change. See [LIBRARY.md](LIBRARY.md#show-what-is-known).
+
+**New**
+- `readOnly` on `HubCard`, `ConnectedCard` and in `render` of your own cards: values only, nothing to press, and no command is sent.
+- A field that is missing from the state shows as "Unknown", never as 0, off or a sample value. Totals and percentages that need it say so too. `validate(spec, state, { partial: true })` allows such a state.
+- `reading`: the age of the values in your own words, on every size.
+- `details`: one labelled control on any card. It also works after the connection is lost.
+- `fill`: the card grows to the height of its container.
+- `requestId()`: request IDs on a plain HTTP home address, where browsers have no `crypto.randomUUID`. Without safe random numbers it throws and nothing is sent. PINs still need HTTPS.
+
+**Changed**
+- On touch screens every slider, list, round button, colour dot, switch and segment reacts on at least 44 px, and no two areas overlap. On cards narrower than about 330 px the light card shows four or five colours and the free choice, instead of all six.
+- `ConnectedCard` shows a snapshot with missing fields instead of an error.
+- `reduce` accepts a state with missing fields and leaves them out of the result. A server that must have every field checks its state with `validate` first.
+
 ## 1.3.0 · 2026-12-29
 
 Relay now has the server part of PIN protection. See [SERVER.md](SERVER.md).
